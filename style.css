@@ -38,6 +38,12 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .pin { display: grid; place-items: center; }
 #map .pin b { display: grid; place-items: center; width: 14px; height: 14px; background: #c62828; color: #fff; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; font-size: 13px; line-height: 1; }
 #map .pin b:not(:empty) { width: 18px; height: 18px; }
+#map .pin.count b, #map .pin.count b:not(:empty) { position: relative; display: flex; width: auto; height: 24px; padding: 0; background: #fff; border-radius: 12px; font-size: 14px; }
+#map .pin.count u { min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center; background: var(--dot); text-decoration: none; }
+#map .pin.count u:first-of-type { border-radius: 10px 0 0 10px; }
+#map .pin.count u:last-of-type { border-radius: 0 10px 10px 0; }
+#map .pin.count u:only-of-type { border-radius: 10px; }
+#map .pin.count i { position: absolute; top: -7px; right: -8px; width: 15px; height: 15px; display: grid; place-items: center; background: #ffd23f; color: #1d1b18; border-radius: 50%; font: 700 12px/1 system-ui, sans-serif; }
 #map .pin.on b { width: 20px; height: 20px; background: #fff; color: #c62828; border: 4px solid #c62828; }
 #map .pin b { background: var(--dot, #c62828); }
 #map .pin.on b { background: #fff; color: var(--dot, #c62828); border-color: var(--dot, #c62828); }
@@ -52,10 +58,13 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .floors .turn:first-child { border-radius: .4rem 0 0 .4rem; }
 #map .floors .turn:last-child { border-radius: 0 .4rem .4rem 0; }
 #map .turn { min-height: 44px; padding: .4rem .8rem; background: #fff; color: #111; border: 0; border-radius: .4rem; font-size: .95rem; font-weight: 600; box-shadow: 0 1px 4px #0006; width: auto; }
-#map .name { white-space: nowrap; font-size: .85rem; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
-#map .name span { display: inline-block; transform: translate(-50%, -50%); padding: .5rem .35rem; }
+#map .name { white-space: nowrap; font-size: min(.75rem, 16px); font-weight: 600; line-height: 1.2; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
+#map .name span { display: inline-block; transform: translate(-50%, -50%); padding: 8px 5px; }
+#map .n1 { font-size: min(.875rem, 20px); font-weight: 700; }
+#map .n2 { font-size: min(.7rem, 15px); }
 .drawn #map { background: #e6eedd; }
 .drawn #map .name { color: #1d1b18; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
+.drawn #map .n2, .drawn #map .n3 { color: #4a5e3e; text-shadow: 0 0 2px #fff; }
 #map a { min-height: 0; color: #111; }
 #snapBox h1, #snapBox p { margin: 0; }
 #snapBox h1 { font-size: 1.75rem; line-height: 1.2; }
