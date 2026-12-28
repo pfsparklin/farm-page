@@ -67,7 +67,8 @@ async function addPhoto(file) {
   await show();
 }
 let aim = null;                         // the place a report was started from
-$('take').onclick = $('more').onclick = () => { aim = null; $('camera').click(); };
+$('take').onclick = () => { aim = null; $('camera').click(); };
+const more = el('button', { id: 'more', type: 'button', textContent: '+', ariaLabel: 'Add photo', onclick: () => $('take').click() });
 $('camera').onchange = async () => {
   const file = $('camera').files[0];
   $('camera').value = '';
@@ -162,16 +163,16 @@ const keepDraft = () => Store.set('draft', draft);
 let reopened = '', typing = false;       // the list that Change or Add another opened again; "Something else" is open
 const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
 
-/** Shows the picked ones, or all of them while there is still something to pick. Returns whether the list is open. */
+/** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. */
 function choices(name, all, picked, set) {
-  const open = !picked.length || reopened === name;
-  const put = list => { reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); if (note === 'Pick a place.') say(''); };
-  const change = () => { reopened = ''; put([]); };
+  const fold = $(name).closest('details'), adding = reopened === name;
+  const put = list => { reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); fold.open = !list.length; if (note === 'Pick a place.') say(''); };
   $(name).replaceChildren(
-    ...[...picked, ...(open ? all.filter(x => !picked.includes(x)) : [])].map(x => button(name === 'where' ? placeName(x) : x,
-      () => put(picked.includes(x) ? picked.filter(y => y !== x) : [...picked, x]), { ariaPressed: String(picked.includes(x)) })),
-    ...(open ? [] : [button('Change', change, { className: 'quiet' }), button('Add another', () => { reopened = name; showPlaces(); }, { className: 'quiet' })]));
-  return { open, put };
+    ...[...picked, ...all.filter(x => !picked.includes(x))].map(x => button(name === 'where' ? placeName(x) : x,
+      () => put(picked.includes(x) ? picked.filter(y => y !== x) : adding ? [...picked, x] : [x]), { ariaPressed: String(picked.includes(x)) })),
+    ...(picked.length && !adding ? [button('Add another', () => { reopened = name; showPlaces(); }, { className: 'quiet' })] : []));
+  $(name + 'Now').textContent = picked.map(x => name === 'where' ? placeName(x) : x).join(', ') || (name === 'where' ? 'Pick a place' : 'Pick a room');
+  return { open: true, put };
 }
 
 // Tapping the spot on the map fills in the place and the room too.
@@ -217,7 +218,6 @@ function showPlaces() {
 
   const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
   $('roomBox').hidden = !all.length;
-  $('roomLabel').textContent = `Where in ${placeName(draft.place)}`;
   const rooms = choices('room', all, draft.rooms, list => { if (list[0] !== draft.rooms[0]) draft.tap = null; draft.rooms = list; });
   if (rooms.open) $('room').append(button('Something else', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
   $('otherBox').hidden = !rooms.open || !typing;
@@ -244,20 +244,20 @@ $('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
 function showKinds() {
   $('kindBox').hidden = !!draft.guided;
   $('kind').replaceChildren(...KINDS.filter(k => k !== 'Outlet' || can.includes('spot')).map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
-    onclick: () => { draft.kind = k; keepDraft(); showKinds(); } })));
+    onclick: () => { draft.kind = k; keepDraft(); showKinds(); $('kindBox').open = false; } })));
+  $('kindNow').textContent = draft.kind;
 }
 function showShots() {
-  $('more').hidden = !!draft.guided;
   $('shots').className = draft.guided ? 'three' : '';
   document.querySelectorAll('#shots img').forEach(i => URL.revokeObjectURL(i.src));
   $('shots').replaceChildren(...draft.photos.map((p, i) => el('figure', {},
     el('img', { src: URL.createObjectURL(p.blob), alt: draft.guided ? STEPS[p.step] : `Photo ${i + 1}` }),
-    ...(draft.guided ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))));
+    ...(draft.guided ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))), ...(draft.guided ? [] : [more]));
 }
 
 $('save').onclick = async () => {
   if (busy) return;
-  if (!draft.place) { say('Pick a place.'); $('whereLabel').scrollIntoView({ block: 'center' }); return; }
+  if (!draft.place) { say('Pick a place.'); $('whereFold').open = true; $('whereLabel').scrollIntoView({ block: 'center' }); return; }
   busy = true;
   try {
     const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
@@ -302,6 +302,8 @@ function go(to) {
   view = to;
   history.pushState(to, '');
   note = '';
+  said = false;
+  $('feedbackBox').open = false;
   show().then(() => scrollTo(0, 0));
 }
 addEventListener('popstate', e => {
@@ -314,7 +316,7 @@ addEventListener('popstate', e => {
 });
 $('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
 $('goMap').onclick = () => go({ name: 'map' });
-$('goList').onclick = () => go({ name: 'list' });
+$('placesFold').ontoggle = () => { if ($('placesFold').open) Places.list(); };
 
 // ---------- staying up to date ----------
 // A new version shows by itself, but only before the first tap: never under a finger, an open entry or a photo on its way.
@@ -338,11 +340,33 @@ document.addEventListener('visibilitychange', () => {
   if (!draft && view.name !== 'map') stopSpot();
 });
 navigator.serviceWorker?.addEventListener('message', refresh);
-const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length;
+const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length || (await Store.get('said') || []).length;
+
+// ---------- feedback, about whatever is on the screen ----------
+const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Front';
+$('words').value = localStorage.getItem('words') || '';    // half-written words survive a closed page
+$('words').oninput = e => { localStorage.setItem('words', e.target.value); $('wordsSay').textContent = ''; };
+$('sendWords').onclick = async () => {
+  const text = $('words').value.trim();
+  if (!text) return $('words').focus();
+  await Store.set('said', [...(await Store.get('said') || []), { id: hex(4), date: day(new Date()), about: about(), text }]);
+  $('words').value = '';
+  localStorage.removeItem('words');
+  $('feedbackBox').open = false;
+  said = true;
+  await saying();
+  send();
+};
+let said = false;                        // something was sent since the page opened
+async function saying() {
+  const waits = (await Store.get('said') || []).length;
+  $('wordsSay').textContent = $('feedbackBox').hidden ? '' : waits ? 'Feedback waiting to send. Kept on this phone.' : said ? 'Feedback sent.' : '';
+}
 
 // ---------- what the screen shows ----------
 const say = t => { note = t; $('status').textContent = t; };
 
+let shown = null;                        // the entry whose folds were set
 async function show() {
   const [entries, trouble, link] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link')]);
   entries.sort((a, b) => b.at - a.at);
@@ -350,7 +374,8 @@ async function show() {
   const at = name => !draft && ready && view.name === name;
   $('home').hidden = !at('home');
   $('goMap').hidden = !can.includes('map');
-  $('goList').hidden = !can.includes('work');
+  $('placesFold').hidden = !can.includes('work');
+  if (at('home')) FarmMap.small($('goMap'));
   $('back').hidden = !!draft || !ready || view.name === 'home';
   $('unit').hidden = !can.includes('extinguisher');
   $('draft').hidden = !draft || snapping() || placing;
@@ -361,6 +386,7 @@ async function show() {
     showSnap();
   } else if (draft) {
     showShots(); showPlaces(); showKinds();
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place; $('roomBox').open = $('kindBox').open = false; }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('discard').textContent = 'Discard';
     $('status').textContent = note;
@@ -379,10 +405,10 @@ async function show() {
   $('mapBox').hidden = !at('map') && !placing;
   document.body.classList.toggle('full', !$('mapBox').hidden);   // the map fills the screen
   if (at('map')) FarmMap.show();
-  $('listBox').hidden = !at('list');
   $('placeBox').hidden = !at('place');
-  if (at('list')) Places.list();
   if (at('place')) Places.page(view, entries);
+  $('feedbackBox').hidden = !can.includes('feedback') || !(at('home') || at('place'));
+  await saying();
   $('recentBox').hidden = !at('home') && ready || !!draft || !entries.length;
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
@@ -409,15 +435,17 @@ async function remove(e, button) {
 
 // ---------- starting ----------
 async function connect() {
-  const m = location.hash.match(/s=([\w-]{20,})/);
+  const m = location.hash.match(/s=([\w-]{20,})(?:&i=([0-9a-f]{32}))?/);
   if (m) {
     const link = await Store.get('link');
     // Same link again: keep the key, so a reply lost to weak signal can't lock this phone out.
     if (!link || link.server !== m[1] || await Store.get('trouble')) {
-      await Store.set('link', { server: m[1], key: link?.server === m[1] ? link.key : hex(16), connected: false });
+      await Store.set('link', { server: m[1], key: link?.server === m[1] ? link.key : hex(16), code: m[2], connected: false });
       await Store.del('trouble');
     }
-    history.replaceState(null, '', location.pathname);
+    // On an iPhone the Home Screen icon starts with empty storage, so there the address keeps the link for the icon to use.
+    if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) document.querySelector('link[rel=manifest]').remove();
+    else history.replaceState(null, '', location.pathname);
   }
 }
 let beginning = null;
@@ -425,7 +453,7 @@ const begin = () => beginning ||= (async () => {
   const link = await Store.get('link');
   if (!link) return;
   try {
-    const out = await Server.call(link.connected ? 'places' : 'connect', {}, 45000);
+    const out = await Server.call(link.connected ? 'places' : 'connect', link.connected ? {} : { code: link.code }, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
     Places.refresh();

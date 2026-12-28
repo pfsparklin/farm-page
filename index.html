@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#14191a">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121816" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Farm">
 <title>Farm</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -16,9 +18,10 @@
 <body>
 <main>
   <section id="home">
+    <button id="goMap" class="picture" aria-label="Map" hidden><span>Map</span></button>
     <button id="take" class="main">Take photo</button>
-    <button id="unit" class="second" hidden>Extinguisher</button>
-    <div class="pair"><button id="goMap" class="second" hidden>Map</button><button id="goList" class="second" hidden>Places</button></div>
+    <button id="unit" class="line" hidden>Extinguisher</button>
+    <details id="placesFold" hidden><summary id="goList">Places</summary><div id="listBox"></div></details>
   </section>
 
   <button id="back" class="quiet" hidden>Back</button>
@@ -33,20 +36,21 @@
 
   <section id="draft" hidden>
     <div id="shots"></div>
-    <button id="more">Add photo</button>
-    <h2 id="whereLabel">Where</h2>
-    <button id="tapSpot" type="button" hidden></button>
-    <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
-    <select id="allPlaces" aria-label="All places"></select>
-    <div id="roomBox" hidden>
-      <h2 id="roomLabel"></h2>
+    <details id="whereFold" name="entry">
+      <summary id="whereLabel"><span>Where</span><b id="whereNow"></b></summary>
+      <button id="tapSpot" type="button" hidden></button>
+      <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
+      <select id="allPlaces" aria-label="All places"></select>
+    </details>
+    <details id="roomBox" name="entry" hidden>
+      <summary id="roomLabel"><span>Room</span><b id="roomNow"></b></summary>
       <div id="room" class="choices" role="group" aria-labelledby="roomLabel"></div>
       <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
-    </div>
-    <div id="kindBox">
-      <h2 id="kindLabel">Kind</h2>
+    </details>
+    <details id="kindBox" name="entry">
+      <summary id="kindLabel"><span>Kind</span><b id="kindNow"></b></summary>
       <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
-    </div>
+    </details>
     <label for="note" id="noteLabel">Notes</label>
     <textarea id="note" rows="3" maxlength="5000"></textarea>
     <button id="save" class="main">Save</button>
@@ -62,13 +66,19 @@
     <div id="pin"></div>
   </section>
 
-  <section id="listBox" hidden></section>
   <section id="placeBox" hidden></section>
 
   <details id="recentBox" hidden>
     <summary>Recent</summary>
     <div id="recent"></div>
   </details>
+
+  <details id="feedbackBox" hidden>
+    <summary>Feedback</summary>
+    <textarea id="words" rows="3" maxlength="5000" aria-label="Feedback"></textarea>
+    <button id="sendWords" type="button">Send</button>
+  </details>
+  <p id="wordsSay" role="status"></p>
 </main>
 <input id="camera" type="file" accept="image/*" capture="environment" hidden>
 <script src="store.js"></script>

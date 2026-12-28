@@ -6,7 +6,7 @@ const FarmMap = (() => {
   let inside, floors = {}, floorBox, hidden = [], bare = false, home, peeking = false, aiming = null;     // rooms, the floor shown in each building, filters, names off, the opening view, a spot being picked
   const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const MANY = { Extinguisher: 'Extinguishers', Problem: 'Problems', Outlet: 'Outlets', Photo: 'Photos' };
-  const LOOK = {   // back to front. Buildings stand out, everything else stays pale.
+  const DAY = {   // back to front. Buildings stand out, everything else stays pale.
     Paddock: { color: '#a3b892', weight: 1, fillColor: '#d8e5c9', fillOpacity: 1 },
     Garden: { color: '#8fae78', weight: 1, fillColor: '#c4dbb0', fillOpacity: 1 },
     Trail: { color: '#86b596', weight: 2 },
@@ -14,8 +14,21 @@ const FarmMap = (() => {
     Arena: { color: '#b3b1aa', weight: 1, fillColor: '#d9d7d0', fillOpacity: 1 },
     Lot: { stroke: false, fillColor: '#fff', fillOpacity: 1 },
     Road: { color: '#fff', weight: 4 },
-    Building: { color: '#2b2622', weight: 2, fillColor: '#5b4f45', fillOpacity: 1 }
+    Building: { color: '#6e130e', weight: 2, fillColor: '#b3261e', fillOpacity: 1 }
   };
+  const NIGHT = {
+    Paddock: { color: '#4a6650', weight: 1, fillColor: '#26392a', fillOpacity: 1 },
+    Garden: { color: '#64885f', weight: 1, fillColor: '#355238', fillOpacity: 1 },
+    Trail: { color: '#5d8a6b', weight: 2 },
+    Water: { color: '#5b9cc4', weight: 1, fillColor: '#2c5a78', fillOpacity: 1 },
+    Arena: { color: '#6b716a', weight: 1, fillColor: '#3a4039', fillOpacity: 1 },
+    Lot: { stroke: false, fillColor: '#3a4039', fillOpacity: 1 },
+    Road: { color: '#6f786f', weight: 4 },
+    Building: { color: '#ffd9d2', weight: 2, fillColor: '#b8473b', fillOpacity: 1 }
+  };
+  const night = matchMedia('(prefers-color-scheme: dark)');
+  let LOOK = night.matches ? NIGHT : DAY;
+  night.onchange = () => { LOOK = night.matches ? NIGHT : DAY; if (map) { sketch(); draw(); } };
   const say = t => { $('mapSays').textContent = t; };
 
   // latitude and longitude to map spot, and back
@@ -43,18 +56,45 @@ const FarmMap = (() => {
     return kept.pictures;
   }
 
+  /** Two fingers turn the map. Pinching alone never does: a turn starts after a clear twist, and near north it settles on north. */
+  let north;
+  function steady() {
+    const SLACK = 12, turnTo = map.setBearing.bind(map), apart = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
+    let from = null, slack = 0;
+    map.setBearing = (to, how) => {
+      if (!map.touchGestures._rotating) return turnTo(to, how);
+      from ??= map.getBearing();
+      if (!slack && Math.abs(apart(to, from)) < SLACK) return map;
+      slack ||= Math.sign(apart(to, from)) * SLACK;
+      return turnTo(to - slack);
+    };
+    map.on('rotate', () => { north.hidden = !map.getBearing(); north.firstChild.style.transform = `rotate(${map.getBearing()}deg)`; });
+    for (const kind of ['touchend', 'touchcancel']) document.addEventListener(kind, e => {
+      if (from === null || e.touches.length > 1) return;
+      from = null;
+      const turns = slack;
+      slack = 0;
+      setTimeout(() => {                                   // once the map has let go
+        if (turns && Math.abs(apart(map.getBearing(), 0)) < 8) turnTo(0);
+        draw();
+      });
+    });
+  }
+
   const script = src => new Promise((ok, no) => document.head.append(el('script', { src, onload: ok, onerror: no })));
 
   async function start() {
     if (map) return;
     if (!window.L) await script('leaflet.js');
+    if (!L.Map.TouchRotate) await script('leaflet-rotate.js');
     set = await Store.get('mapSet') || await Store.get('map') || (await Server.call('map')).map;
     await Store.set('mapSet', { ...set, pictures: set.pictures.map(({ box }) => ({ box })) });
     shapes = await Store.get('shapes') || (await Server.call('things').catch(() => ({}))).shapes || [];
     satellite = await Store.get('satellite') || false;
     hidden = await Store.get('hidden') || [];
     bare = await Store.get('bare') || false;
-    map = L.map('map', { crs: L.CRS.Simple, minZoom: -4, maxZoom: 5, zoomSnap: .25, attributionControl: false });
+    map = L.map('map', { crs: L.CRS.Simple, minZoom: -4, maxZoom: 5, zoomSnap: .25, attributionControl: false, rotate: true, touchRotate: true, rotateControl: false });
+    steady();
     const area = ([l, t, r, b]) => [[-b, l], [-t, r]];
     drawn = L.layerGroup();
     const button = L.control({ position: 'topright' });
@@ -64,6 +104,13 @@ const FarmMap = (() => {
       return turn;
     };
     button.addTo(map);
+    const compass = L.control({ position: 'topright' });
+    compass.onAdd = () => {
+      north = el('button', { type: 'button', className: 'turn north', hidden: true, ariaLabel: 'Turn north up', onclick: () => { map.setBearing(0); draw(); } }, el('i'), 'N');
+      L.DomEvent.disableClickPropagation(north);
+      return north;
+    };
+    compass.addTo(map);
     map.setMaxBounds(L.latLngBounds(area(set.pictures[0].box)).pad(.1));
     inside = L.layerGroup().addTo(map);
     const switcher = L.control({ position: 'bottomleft' });
@@ -140,12 +187,12 @@ const FarmMap = (() => {
     inside.clearLayers();
     floorBox.replaceChildren();
     if (!near()) return;
-    const scale = map.latLngToLayerPoint([0, 1]).x - map.latLngToLayerPoint([0, 0]).x, all = drawnRooms();
+    const scale = 2 ** map.getZoom(), all = drawnRooms();
     for (const id of new Set(all.map(r => r.place))) {
       const mine = all.filter(r => r.place === id && r.floor === floorNow(id)), list = floorsOf(id);
       if (!map.getBounds().intersects(all.filter(r => r.place === id).flatMap(r => r.at))) continue;
       floorBox.replaceChildren(...list.map(f => el('button', { type: 'button', className: 'turn', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; if (!aiming) show(null); draw(); } })));
-      for (const r of mine) L.polygon(r.at, { color: '#33302c', weight: 1.5, fillColor: '#f4efe4', fillOpacity: 1 }).on('click', e => {
+      for (const r of mine) L.polygon(r.at, night.matches ? { color: '#c9d6cf', weight: 1.5, fillColor: '#1b2421', fillOpacity: 1 } : { color: '#14241f', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).on('click', e => {
         L.DomEvent.stopPropagation(e);
         if (!took(e.latlng)) peek(id, r.name);
       }).addTo(inside);
@@ -173,14 +220,17 @@ const FarmMap = (() => {
 
   const missing = t => /missing/i.test(t.status || '');
   const homeOf = t => places.find(p => p.id === t.place) || places.find(p => p.area === t.area && p.lat !== null);
-  const point = at => map.latLngToLayerPoint(at);
+  // Spots as they lie on the screen, so names and bubbles keep clear of each other when the map is turned too.
+  const turned = () => map.getBearing() * Math.PI / 180;
+  const point = at => map.latLngToLayerPoint(at).rotate(turned());
+  const fromPoint = q => map.layerPointToLatLng(L.point(q).rotate(-turned()));
   const outline = id => shapes.filter(s => s.kind === 'Building' && s.place === id).flatMap(s => s.at.map(c => point(toMap(...c))));
   const edges = list => { const x = list.map(q => q.x), y = list.map(q => q.y); return { l: Math.min(...x), r: Math.max(...x), t: Math.min(...y), b: Math.max(...y) }; };
   const around = (q, w, h) => ({ l: q.x - w, r: q.x + w, t: q.y - h, b: q.y + h });
   const over = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
 
   function draw() {
-    if (!map || moving) return;
+    if (!map || moving || map.touchGestures._gesture) return;   // drawing anew would take a name away from under a finger
     letterSize();
     drawRooms();
     drawFilters();
@@ -223,17 +273,17 @@ const FarmMap = (() => {
       }
       taken.push(around(q, number ? w : 9, 12));
       const says = number ? `${place ? `${place.name}: ` : ''}${kinds.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : MANY[k] || k).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
-      const at = map.layerPointToLatLng(q), flag = list.some(wrong), color = k => `style="--dot:${DOTS[k] || DOTS.Photo}"`;
+      const at = fromPoint(q), flag = list.some(wrong), color = k => `style="--dot:${DOTS[k] || DOTS.Photo}"`;
       const pin = L.marker(at, { title: says, alt: says, zIndexOffset: alone ? 2000 : 1000,
         icon: L.divIcon({ className: `pin${alone ? ' on' : ''}${number ? ' count' : ''}`, iconSize: number ? [Math.max(40, w * 2), 40] : [40, 40],
           html: number ? `<b>${kinds.map(([k, all]) => `<u ${color(k)}>${count(all)}</u>`).join('')}${flag ? '<i>!</i>' : ''}</b>` : `<b ${color(t.type)}>${flag ? '!' : ''}</b>` }) })
         .on('click', () => {
-          if (took(L.latLng(at))) return;
+          if (Date.now() - slid < 400 || took(L.latLng(at))) return;
           if (!many) show(t);
           else if (place && hasRooms(place.id)) enter(place.id);
           else choose(list);
         }).addTo(pins);
-      if (!number) t.pin = pin;
+      if (!number) { t.pin = pin; holdable(t, pin.getElement()); }
     }
     return taken;
   }
@@ -265,10 +315,10 @@ const FarmMap = (() => {
       return { p, n, text, w: pen.measureText(text).width / 2 + 2, h: letters[n] * .62, pin: point(toMap(p.lat, p.lng)) };
     });
     const put = i => {
-      const m = L.marker(map.layerPointToLatLng(i.q), { title: i.p.name, interactive: can.includes('work'), zIndexOffset: i.n === 1 ? 500 : 0,
+      const m = L.marker(fromPoint(i.q), { title: i.p.name, interactive: can.includes('work'), zIndexOffset: i.n === 1 ? 500 : 0,
         icon: L.divIcon({ className: `name n${i.n}`, iconSize: null, html: el('span', { textContent: i.text }).outerHTML }) });
       m.on('click', e => { if (!took(e.latlng)) peek(i.p.id); }).addTo(names);
-      if (i.away) L.polyline([i.from, i.q].map(q => map.layerPointToLatLng(q)), { color: '#2b2622', weight: 1, interactive: false }).addTo(names);
+      if (i.away) L.polyline([i.from, i.q].map(fromPoint), { color: night.matches ? '#f3f6f1' : '#2b2622', weight: 1, interactive: false }).addTo(names);
     };
 
     // Each building's name tries the places around it, near ones first, and settles where it covers the least.
@@ -281,7 +331,7 @@ const FarmMap = (() => {
       i.tries = zoom < far - .3 ? ring(2, 0) : [...ring(2, 0), ...ring(14, 14), ...ring(28, 20), ...ring(44, 28)];   // farther away, a thin line leads to it
       i.at = i.tries[0];
     }
-    const frameBox = Math.abs(zoom - far) < .3 && edges([home.getNorthWest(), home.getSouthEast()].map(point));
+    const frameBox = Math.abs(zoom - far) < .3 && !map.getBearing() && edges([home.getNorthWest(), home.getSouthEast()].map(point));
     const gap = (a, b) => Math.hypot(Math.max(0, a.l - b.r, b.l - a.r), Math.max(0, a.t - b.b, b.t - a.b));
     const crosses = (p, q, b) => [.1, .2, .3, .4, .5, .6, .7, .8, .9].some(k => { const x = p.x + (q.x - p.x) * k, y = p.y + (q.y - p.y) * k; return x > b.l && x < b.r && y > b.t && y < b.b; });
     const price = (i, t) => {
@@ -300,7 +350,7 @@ const FarmMap = (() => {
       return n;
     };
     // Moving the map around keeps them where they are. Only a new zoom or other bubbles make them settle again.
-    const o = first[0].pin, key = JSON.stringify([zoom, first.map(i => i.w), taken.map(b => [Math.round(b.l - o.x), Math.round(b.t - o.y)])]);
+    const o = first[0].pin, key = JSON.stringify([zoom, map.getBearing(), first.map(i => i.w), taken.map(b => [Math.round(b.l - o.x), Math.round(b.t - o.y)])]);
     let best = settled?.key === key ? settled : null;
     for (let go = best ? 8 : 0; go < 8; go++) {   // from a few different starts, the same ones each time, so names don't jump about
       first.forEach((i, k) => { i.at = i.tries[go && (go * 5 + k * 3) % i.tries.length]; });
@@ -425,6 +475,7 @@ const FarmMap = (() => {
 
   /** Tapping a dot says what it is, just below the map. More opens the whole card. */
   function show(t) {
+    if ($('mapSays').textContent === 'Saved.') say('');
     open = t;
     peeking = false;
     $('pin').classList.remove('card');
@@ -476,14 +527,46 @@ const FarmMap = (() => {
     return drawnRooms().find(r => r.place === place && r.floor === floorNow(place) && within(at, r.at))?.name || '';
   }
 
+  let slid = 0;                                            // when a held pin was let go
+  /** Press and hold a pin, then slide it. */
+  function holdable(t, dot) {
+    dot.addEventListener('contextmenu', e => e.preventDefault());
+    dot.addEventListener('pointerdown', down => {
+      if (aiming || moving || !down.isPrimary) return;
+      const stop = new AbortController(), on = (kind, fn) => document.addEventListener(kind, fn, { signal: stop.signal });
+      let pin = null, off;
+      const timer = setTimeout(() => {
+        map.dragging.disable();
+        open = t;
+        off = map.latLngToContainerPoint(t.pin.getLatLng()).subtract(map.mouseEventToContainerPoint(down));
+        move(t);
+        pin = t.pin;
+        navigator.vibrate?.(30);
+      }, 350);
+      on('pointermove', e => {
+        if (e.pointerId !== down.pointerId) return;
+        if (pin) pin.setLatLng(map.containerPointToLatLng(map.mouseEventToContainerPoint(e).add(off)));
+        else if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 8) { clearTimeout(timer); stop.abort(); }
+      });
+      const up = e => {
+        if (e.pointerId !== down.pointerId) return;
+        clearTimeout(timer);
+        stop.abort();
+        if (pin) { slid = Date.now(); map.dragging.enable(); }
+      };
+      on('pointerup', up);
+      on('pointercancel', up);
+    });
+  }
+
   function move(t) {
     moving = t;
     const from = t.pin.getLatLng();
-    t.pin.dragging.enable();
+    t.pin.dragging?.enable();
     t.pin.getElement().classList.add('on');
     say('Tap where it belongs, or drag the pin.');
     const done = () => { moving = null; say(''); };
-    const save = el('button', { type: 'button', textContent: 'Save spot', onclick: async () => {
+    const save = el('button', { type: 'button', className: 'main', textContent: 'Save spot', onclick: async () => {
       const to = fromMap(t.pin.getLatLng());
       save.disabled = true;
       try {
@@ -510,7 +593,7 @@ const FarmMap = (() => {
         sketch();
         await look();
       }
-      things = list;
+      things = list.map(t => Object.assign(things.find(o => o.id === t.id) || {}, t));   // the same objects, so an open card keeps its pin
       got = Date.now();
       await Store.set('things', things);
       const still = open && things.find(t => t.id === open.id);
@@ -539,5 +622,28 @@ const FarmMap = (() => {
     await starting;
     starting = null;
   }
-  return { refresh, show: shown, bytes, aim, cancel: () => { if (aiming) stopAim(null); } };
+  /** The farm as a small picture for the front. */
+  let pictured = false;
+  async function small(into) {
+    if (pictured || !can.includes('map')) return;
+    pictured = true;
+    const all = await Store.get('shapes') || (await Server.call('things').catch(() => ({}))).shapes || [];
+    if (!all.length) { pictured = false; return; }
+    if (!await Store.get('shapes')) await Store.set('shapes', all);
+    const flat = Math.cos(39.21 * Math.PI / 180), xy = ([lat, lng]) => [lng * flat * 1e5, -lat * 1e5];
+    const box = all.filter(s => s.kind === 'Building').flatMap(s => s.at.map(xy)), xs = box.map(c => c[0]), ys = box.map(c => c[1]);
+    const x = Math.min(...xs) - 25, y = Math.min(...ys) - 25, kinds = Object.keys(LOOK), ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${Math.max(...xs) - x + 25} ${Math.max(...ys) - y + 25}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    into.style.aspectRatio = svg.getAttribute('viewBox').split(' ').slice(2).join(' / ');   // the whole farm shows
+    for (const s of all.filter(s => LOOK[s.kind]).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind))) {
+      const line = document.createElementNS(ns, s.kind === 'Road' || s.kind === 'Trail' ? 'polyline' : 'polygon');
+      line.setAttribute('points', s.at.map(xy).map(c => `${(c[0] - x).toFixed(1)},${(c[1] - y).toFixed(1)}`).join(' '));
+      line.setAttribute('class', s.kind);
+      svg.append(line);
+    }
+    into.prepend(svg);
+  }
+  return { small, refresh, show: shown, bytes, aim, cancel: () => { if (aiming) stopAim(null); } };
 })();

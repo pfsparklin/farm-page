@@ -99,6 +99,11 @@ const Sender = {
         left--;
       }
     }
+    for (const f of await Store.get('said') || []) {        // feedback
+      try { await Server.call('feedback', f); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; }
+      await Store.set('said', (await Store.get('said')).filter(x => x.id !== f.id));
+      changed();
+    }
     for (const id of await Store.get('gone') || []) {
       try { await Server.call('remove', { id }); } catch (err) { if (!err.stop) return left + 1; }
       await Store.set('gone', (await Store.get('gone')).filter(x => x !== id));

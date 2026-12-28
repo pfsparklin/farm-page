@@ -1,17 +1,18 @@
-:root { color-scheme: dark; --bg: #14191a; --box: #20282a; --line: #465457; --ink: #eef2f0; --soft: #aab8b6; --go: #8fd19e; --goInk: #0c1f12; }
+:root { color-scheme: light dark; --bg:#fff; --box:#fff; --line:#14241f; --ink:#14241f; --soft:#46534e; --go:#2c7a3f; --goInk:#fff; --red:#b3261e; --mapInk:#1d1b18; --mapHalo:#fff; --mapSoft:#4a5e3e; --mapBack:#e6eedd; --busy:#ffc93c; --blue:#1f6fa8; --rule:#14241f; --head:system-ui,sans-serif; --text:system-ui,sans-serif; --grass:#dcebcd; --field:#cfe3bb; --edge:#93b27c; --garden:#b5d59b; --water:#a9d3ec; --shore:#5b9cc4; --lot:#ece9df; --road:#fff; --roof:#b3261e; --roofEdge:#6e130e; --cam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h4l2-3h6l2 3h4v11H3z'/%3E%3Ccircle cx='12' cy='13' r='3.6'/%3E%3C/svg%3E"); --brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 64' preserveAspectRatio='none'%3E%3Cpolygon points='10.0,4.9 12.0,5.0 14.0,5.8 16.0,5.5 18.0,5.4 20.0,7.7 22.0,4.8 24.0,7.1 26.0,5.1 28.0,5.6 30.0,4.7 32.0,4.4 34.0,3.8 36.0,4.7 38.0,5.1 40.0,4.3 42.0,5.3 44.0,6.1 46.0,8.3 48.0,6.0 50.0,5.1 52.0,4.2 54.0,4.5 56.0,3.8 58.0,3.6 60.0,3.5 62.0,3.0 64.0,5.6 66.0,3.7 68.0,4.7 70.0,4.8 72.0,5.1 74.0,5.1 76.0,5.3 78.0,5.2 80.0,4.7 82.0,5.7 84.0,8.6 86.0,6.7 88.0,6.6 90.0,5.9 92.0,5.2 94.0,4.8 96.0,4.0 98.0,4.8 100.0,4.6 102.0,5.4 104.0,5.1 106.0,5.9 108.0,6.3 110.0,5.1 112.0,4.5 114.0,5.4 116.0,5.2 118.0,6.0 120.0,5.6 122.0,4.7 124.0,5.0 126.0,5.5 128.0,5.0 130.0,4.2 132.0,6.3 134.0,5.2 136.0,5.6 138.0,7.0 140.0,4.4 142.0,3.8 144.0,3.3 146.0,4.3 148.0,3.9 150.0,4.3 152.0,4.3 154.0,4.0 156.0,4.6 158.0,4.1 160.0,4.6 162.0,4.0 164.0,4.1 166.0,3.8 168.0,3.7 170.0,4.9 172.0,7.6 174.0,5.0 176.0,5.7 178.0,5.0 180.0,4.8 182.0,7.7 184.0,5.6 186.0,4.7 188.0,5.7 190.0,5.0 192.0,4.6 194.0,5.2 196.0,4.8 198.0,4.5 200.0,3.9 202.0,3.4 204.0,4.0 206.0,3.8 208.0,6.4 210.0,4.2 212.0,4.3 214.0,7.5 216.0,5.2 218.0,5.3 220.0,5.9 222.0,5.1 224.0,4.4 226.0,5.3 228.0,8.0 230.0,5.2 232.0,4.6 234.0,5.1 236.0,5.9 238.0,5.1 240.0,5.9 242.0,6.4 244.0,6.2 246.0,5.8 248.0,4.9 250.0,4.1 252.0,7.3 254.0,4.6 256.0,7.3 258.0,4.6 260.0,5.3 262.0,5.4 264.0,4.9 266.0,4.4 268.0,7.1 270.0,4.2 272.0,3.9 274.0,6.5 276.0,5.1 278.0,5.3 280.0,4.8 282.0,5.6 284.0,4.9 286.0,4.1 288.0,3.9 290.0,4.1 292.0,3.5 294.0,3.3 296.0,3.5 298.0,4.0 300.0,3.6 302.0,3.7 304.0,4.7 306.0,5.7 308.0,8.0 310.0,5.9 312.0,5.8 314.0,5.0 316.0,4.2 318.0,3.5 320.0,4.6 322.0,5.1 324.0,5.9 326.0,4.8 328.0,5.1 330.0,5.0 332.0,5.4 334.0,5.0 336.0,5.9 338.0,4.9 340.0,5.0 342.0,5.4 344.0,6.1 346.0,6.2 348.0,6.3 350.0,6.5 352.0,6.9 354.0,6.1 356.0,6.2 358.0,6.6 360.0,6.9 362.0,6.3 364.0,6.5 366.0,6.8 368.0,6.4 370.0,8.5 372.0,8.0 374.0,5.7 376.0,5.7 378.0,4.8 380.0,5.1 382.0,6.0 384.0,8.6 386.0,6.5 388.0,5.9 391.3,6.0 386.9,8.0 394.0,10.0 392.0,12.0 390.6,14.0 389.5,16.0 390.5,18.0 393.0,20.0 394.2,22.0 390.2,24.0 389.6,26.0 390.9,28.0 389.4,30.0 385.5,32.0 389.8,34.0 389.5,36.0 391.1,38.0 385.6,40.0 388.7,42.0 390.0,44.0 387.5,46.0 381.6,48.0 388.4,50.0 390.9,52.0 393.1,54.0 387.0,56.0 388.0,59.4 386.0,59.5 384.0,57.0 382.0,59.8 380.0,58.8 378.0,59.3 376.0,58.4 374.0,58.7 372.0,58.8 370.0,56.1 368.0,58.9 366.0,58.9 364.0,59.1 362.0,59.9 360.0,59.2 358.0,58.3 356.0,58.1 354.0,58.6 352.0,58.2 350.0,57.8 348.0,58.8 346.0,59.2 344.0,59.0 342.0,59.7 340.0,59.2 338.0,59.5 336.0,58.8 334.0,58.7 332.0,59.3 330.0,60.0 328.0,60.4 326.0,59.9 324.0,59.8 322.0,59.3 320.0,58.5 318.0,58.7 316.0,59.3 314.0,59.9 312.0,60.0 310.0,60.6 308.0,59.8 306.0,59.0 304.0,58.9 302.0,58.5 300.0,58.1 298.0,58.2 296.0,58.6 294.0,58.7 292.0,58.4 290.0,59.2 288.0,57.8 286.0,59.7 284.0,58.7 282.0,58.0 280.0,58.9 278.0,58.1 276.0,58.7 274.0,56.7 272.0,58.6 270.0,59.2 268.0,58.3 266.0,57.8 264.0,58.0 262.0,57.4 260.0,58.4 258.0,58.1 256.0,57.7 254.0,57.2 252.0,57.9 250.0,58.1 248.0,58.5 246.0,58.9 244.0,59.5 242.0,60.2 240.0,60.2 238.0,59.4 236.0,59.2 234.0,58.6 232.0,57.8 230.0,58.1 228.0,58.7 226.0,58.2 224.0,58.0 222.0,58.0 220.0,58.6 218.0,58.7 216.0,59.0 214.0,59.5 212.0,59.2 210.0,59.6 208.0,60.2 206.0,59.2 204.0,59.9 202.0,60.1 200.0,59.1 198.0,59.0 196.0,59.2 194.0,59.9 192.0,59.5 190.0,59.5 188.0,60.0 186.0,60.3 184.0,60.8 182.0,60.3 180.0,60.2 178.0,59.4 176.0,57.5 174.0,60.1 172.0,60.1 170.0,60.2 168.0,59.4 166.0,60.0 164.0,58.4 162.0,61.1 160.0,60.6 158.0,60.7 156.0,57.8 154.0,60.5 152.0,60.7 150.0,60.0 148.0,59.0 146.0,58.9 144.0,59.0 142.0,59.5 140.0,59.4 138.0,58.4 136.0,59.1 134.0,58.3 132.0,59.0 130.0,58.4 128.0,58.3 126.0,59.0 124.0,58.3 122.0,57.9 120.0,58.2 118.0,58.8 116.0,59.5 114.0,59.7 112.0,60.3 110.0,60.0 108.0,58.3 106.0,59.4 104.0,58.8 102.0,58.9 100.0,58.5 98.0,59.1 96.0,59.3 94.0,59.3 92.0,59.8 90.0,59.7 88.0,57.0 86.0,58.9 84.0,59.6 82.0,60.2 80.0,59.3 78.0,59.9 76.0,60.5 74.0,60.2 72.0,60.0 70.0,59.2 68.0,59.2 66.0,59.2 64.0,59.3 62.0,58.4 60.0,59.4 58.0,59.3 56.0,59.1 54.0,59.6 52.0,57.4 50.0,59.4 48.0,59.6 46.0,58.7 44.0,58.8 42.0,58.7 40.0,59.6 38.0,60.2 36.0,59.5 34.0,59.3 32.0,58.6 30.0,58.6 28.0,59.2 26.0,59.9 24.0,59.6 22.0,59.1 20.0,58.6 18.0,58.9 16.0,59.7 14.0,58.8 12.0,59.4 10.0,58.4 7.4,57.0 6.4,55.0 10.8,53.0 7.3,51.0 7.0,49.0 8.1,47.0 10.5,45.0 8.2,43.0 6.4,41.0 7.1,39.0 7.2,37.0 5.4,35.0 6.5,33.0 6.8,31.0 14.1,29.0 6.8,27.0 7.5,25.0 6.1,23.0 11.7,21.0 6.9,19.0 8.1,17.0 8.5,15.0 10.6,13.0 10.7,11.0 12.1,9.0 9.9,7.0'/%3E%3Cellipse cx='395' cy='51' rx='2.0' ry='.6'/%3E%3Cellipse cx='7' cy='21' rx='1.1' ry='.6'/%3E%3Cellipse cx='395' cy='35' rx='2.0' ry='.6'/%3E%3Cellipse cx='3' cy='14' rx='1.8' ry='.6'/%3E%3Cellipse cx='2' cy='18' rx='1.4' ry='.6'/%3E%3Cellipse cx='6' cy='14' rx='0.9' ry='.6'/%3E%3Cellipse cx='7' cy='25' rx='2.1' ry='.6'/%3E%3Cellipse cx='7' cy='44' rx='2.1' ry='.6'/%3E%3Cellipse cx='395' cy='37' rx='2.0' ry='.6'/%3E%3Cellipse cx='5' cy='39' rx='1.8' ry='.6'/%3E%3Cellipse cx='395' cy='23' rx='1.5' ry='.6'/%3E%3Cellipse cx='394' cy='45' rx='2.1' ry='.6'/%3E%3Cellipse cx='394' cy='34' rx='1.4' ry='.6'/%3E%3Cellipse cx='4' cy='53' rx='1.6' ry='.6'/%3E%3Cellipse cx='5' cy='35' rx='0.8' ry='.6'/%3E%3Cellipse cx='5' cy='21' rx='1.7' ry='.6'/%3E%3Cellipse cx='395' cy='22' rx='2.2' ry='.6'/%3E%3Cellipse cx='4' cy='50' rx='1.7' ry='.6'/%3E%3Cellipse cx='396' cy='17' rx='2.0' ry='.6'/%3E%3Cellipse cx='6' cy='15' rx='2.1' ry='.6'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#121816; --box:#1b2421; --line:#c9d6cf; --ink:#eef4f0; --soft:#a9b8b1; --go:#2a7d41; --goInk:#fff; --red:#e2685c; --busy:#e0a92e; --blue:#7cc0ea; --rule:#55655d; --grass:#1d2b20; --field:#26392a; --edge:#4a6650; --garden:#355238; --water:#2c5a78; --shore:#5b9cc4; --lot:#3a4039; --road:#8c958c; --roof:#d9584b; --roofEdge:#ffd9d2; --mapInk:#f3f6f1; --mapHalo:#0e1411; --mapSoft:#a9c39a; --mapBack:#18221b; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.4 system-ui, sans-serif; }
 main { max-width: 34rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1rem 3rem; display: grid; gap: 1rem; }
 section { display: grid; gap: .75rem; }
 h2, label { margin: .5rem 0 0; font-size: 1rem; font-weight: 600; color: var(--soft); }
-button, select, textarea, input, summary, .open { font: inherit; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: .75rem; min-height: 3rem; padding: .6rem 1rem; overflow-wrap: anywhere; }
+button, select, textarea, input, summary, .open { font: inherit; color: inherit; background: var(--box); border: 2px solid var(--line); border-radius: 1rem; min-height: 3rem; padding: .6rem 1rem; overflow-wrap: anywhere; }
 button, summary, select { cursor: pointer; }
-button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .main { background: var(--go); color: var(--goInk); border-color: var(--go); font-weight: 700; font-size: 1.35rem; min-height: 4.5rem; }
-#home .second { min-height: 5.5rem; font-size: 1.5rem; font-weight: 700; }
-#home .main { min-height: 9rem; font-size: 1.75rem; }
-.quiet { background: none; color: var(--soft); }
+.quiet { background: none; color: var(--soft); border-color: #87928d; }
 textarea, select, input { width: 100%; }
 textarea { resize: vertical; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -29,7 +30,7 @@ summary { list-style-position: inside; }
 #recent details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
 #recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }
-#map { height: min(72vh, 44rem); border-radius: .75rem; background: #0c100f; z-index: 0; font: inherit; }
+#map { height: min(72vh, 44rem); border-radius: .75rem; background: var(--mapBack); z-index: 0; font: inherit; }
 #mapSays, #pin p, #pin h2 { margin: 0; overflow-wrap: anywhere; }
 #mapSays:empty, #pin:empty { display: none; }
 #pin { display: grid; gap: .5rem; }
@@ -51,7 +52,7 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #filters button { min-height: 2.75rem; padding: .4rem .8rem; }
 #filters button[aria-pressed=false] { opacity: .75; text-decoration: line-through; }
 #filters button[aria-pressed=true]::before { content: none; }
-#map .room { color: #1d1b18; font-size: calc(11px * var(--big, 1)); line-height: 1.15; font-weight: 600; text-align: center; }
+#map .room { color: var(--mapInk); font-size: calc(11px * var(--big, 1)); line-height: 1.15; font-weight: 600; text-align: center; }
 #map .room span { position: absolute; transform: translate(-50%, -50%); white-space: pre; }
 #map .floors { display: flex; }
 #map .floors button[aria-pressed=true] { background: #1d1b18; color: #fff; }
@@ -63,9 +64,9 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .n1 { font-size: calc(14px * var(--big, 1)); font-weight: 700; }
 #map .probe { position: absolute; visibility: hidden; white-space: nowrap; font-size: 16px; }
 #map .n2 { font-size: calc(11.5px * var(--big, 1)); }
-.drawn #map { background: #e6eedd; }
-.drawn #map .name { color: #1d1b18; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
-.drawn #map .n2, .drawn #map .n3 { color: #4a5e3e; text-shadow: 0 0 2px #fff; }
+.drawn #map { background: var(--mapBack); }
+.drawn #map .name { color: var(--mapInk); text-shadow: 0 0 2px var(--mapHalo), 0 0 3px var(--mapHalo), 0 0 4px var(--mapHalo), 0 0 5px var(--mapHalo); }
+.drawn #map .n2, .drawn #map .n3 { color: var(--mapSoft); text-shadow: 0 0 2px var(--mapHalo); }
 #map a { min-height: 0; color: #111; }
 #snapBox h1, #snapBox p { margin: 0; }
 #snapBox h1 { font-size: 1.75rem; line-height: 1.2; }
@@ -81,14 +82,60 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #placeBox details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
 #placeBox p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #placeBox img { width: 100%; border-radius: .75rem; display: block; margin-top: .5rem; }
-.plan { width: 100%; height: auto; display: block; background: #0c100f; border-radius: .75rem; }
+.plan { width: 100%; height: auto; display: block; background: var(--grass); border-radius: .75rem; }
 .plan g { cursor: pointer; }
 .plan rect { fill: var(--box); stroke: var(--ink); stroke-width: .35; }
-.plan .busy rect { fill: #5a4310; }
+.plan .busy rect { fill: var(--busy); }
+.plan .busy text { fill: #1d1b18; }
 .plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
 .plan g:focus-visible { outline: none; }
-.plan g:focus-visible rect { stroke: #fff; stroke-width: 1; }
+.plan g:focus-visible rect { stroke: var(--blue); stroke-width: 1; }
 
+/* ---------- the simple page: a picture, one button, then folded lines ---------- */
+main { gap: .75rem; }
+.picture { display: block; position: relative; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--grass); margin: calc(-1 * max(1rem, env(safe-area-inset-top))) -1rem 0; flex: 0 1 auto; width: calc(100% + 2rem); min-height: 32vh; }
+.picture svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.picture polygon, .picture polyline { stroke-linejoin: round; stroke-linecap: round; fill: none; }
+.picture .Paddock { fill: var(--field); stroke: var(--edge); stroke-width: 1; }
+.picture .Garden { fill: var(--garden); stroke: var(--edge); stroke-width: 1; }
+.picture .Water { fill: var(--water); stroke: var(--shore); stroke-width: 1.2; }
+.picture .Arena, .picture .Lot { fill: var(--lot); }
+.picture .Trail { stroke: var(--edge); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.picture .Road { stroke: var(--road); stroke-width: 5; }
+.picture .Building { fill: var(--roof); stroke: var(--roofEdge); stroke-width: 1.4; }
+.picture span { position: absolute; left: 0; bottom: 0; background: var(--bg); color: var(--ink); font: 1.35rem/1 var(--head); padding: .55rem 1rem .35rem; border-radius: 0 .5rem 0 0; }
+h1 { font: 400 2rem/1.1 var(--head); margin: 0; }
+details, .line { border: 0; border-radius: 0; border-bottom: 2px solid var(--rule); }
+summary, .line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; min-height: 3.5rem; padding: .5rem .25rem; list-style: none; font: 1.35rem/1.15 var(--head); }
+.line { border-bottom: 2px solid var(--rule); }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: .55em; height: .55em; margin-right: .3em; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: translateY(-25%) rotate(45deg); }
+details[open] > summary::after { transform: translateY(25%) rotate(-135deg); }
+.line::after { content: ""; flex: none; width: 1.3em; height: 1.3em; background: currentColor; -webkit-mask: var(--cam) center/contain no-repeat; mask: var(--cam) center/contain no-repeat; }
+summary span { color: var(--soft); flex: none; }
+summary b { flex: 1; text-align: right; font: 700 1.125rem/1.25 var(--text); }
+details > :not(summary) { margin-bottom: .75rem; }
+details details summary, .todo summary { font: 500 1.125rem/1.3 var(--text); }
+#home, #placeBox, #draft { gap: 0; }
+#home { display: flex; flex-direction: column; }
+#home .main, #placeBox .main, #draft > .main { margin: .9rem 0 .5rem; }
+#placeBox .plan { border-radius: 0; width: calc(100% + 2rem); margin: 0 -1rem .75rem; padding: .25rem 1rem; }
+#placeBox > p { color: var(--soft); padding: .6rem .25rem; }
+.todo { border-left: 6px solid var(--busy); padding-left: .5rem; }
+.words { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.words button { border: 0; border-radius: 0; background: none; text-align: left; padding: .5rem .25rem; font-size: 1.05rem; line-height: 1.2; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+#back, #discard, #cancel, #skip { border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; padding: .4rem .25rem; }
+#back { min-width: 0; min-height: 2.75rem; }
+#discard { justify-self: center; }
+.choices button { border-width: 1.5px; border-radius: .4rem; }
+.choices .quiet { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+#shots { grid-template-columns: 1fr 1fr; margin-bottom: .5rem; }
+#shots img { border-radius: 0; }
+#more { font-size: 2.5rem; font-weight: 400; color: var(--soft); border: 2px dashed var(--soft); border-radius: 0; background: none; }
+#note { margin-top: .4rem; border-radius: .4rem; background: var(--box); }
+label { font: 1.35rem/1.15 var(--head); padding: .5rem .25rem 0; }
+.main { border: 0; position: relative; }
+#recentBox { margin-top: -.75rem; }
 /* The map fills the screen: one row of buttons, the map, and below it what was tapped. */
 .full { height: 100dvh; overflow: hidden; }
 .full main { max-width: none; height: 100dvh; padding: 0 0 env(safe-area-inset-bottom); gap: 0; grid-template: "back filters" auto "status status" auto "map map" minmax(0, 1fr) "says says" auto "pin pin" auto / auto minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
@@ -104,3 +151,12 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 .full #pin:empty { display: none; }
 .full #pin > * { flex: 1 1 auto; }
 .full #pin > h2, .full #pin > p, .full #pin > .photos, .full #pin > .main { flex-basis: 100%; }
+summary, .line, h1, label, .picture span { font-weight: 700; }
+.main { border-radius: .5rem; }
+#words { background: var(--box); border-radius: .4rem; }
+#sendWords { width: 100%; }
+#wordsSay { margin: 0; }
+#wordsSay:empty { display: none; }
+#map .north { display: flex; align-items: center; gap: .35rem; }
+#map .north i { width: 0; height: 0; border: solid transparent; border-width: 0 6px 16px; border-bottom-color: #b3261e; }
+.pin { touch-action: none; -webkit-touch-callout: none; user-select: none; }

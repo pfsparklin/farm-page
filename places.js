@@ -32,7 +32,7 @@ const Places = (() => {
     $('listBox').replaceChildren(...GROUPS.flatMap(([title, types]) => {
       const some = [...left].filter(p => !types || types.includes(p.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       some.forEach(p => left.delete(p));
-      return some.length ? [el('h2', { textContent: title }), el('div', { className: 'choices' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => go({ name: 'place', place: p.id }) })))] : [];
+      return some.length ? [(kids => title === 'Buildings' ? kids : fold('g' + title, title, kids))(el('div', { className: 'words' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => go({ name: 'place', place: p.id }) }))))] : [];
     }));
   }
 
@@ -114,18 +114,18 @@ const Places = (() => {
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
+      ...(floors.length ? plan(id, floors[0]) : []),
       el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
       el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => { aim = { place: id, rooms: room ? [room] : [] }; $('camera').click(); } }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
-      ...floors.flatMap((f, i) => i === 0 ? [...(floors.length > 1 ? [el('h2', { textContent: f })] : []), ...plan(id, f)] : [fold('floor' + f, f, ...plan(id, f))]),
-      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'All rooms' : 'All parts', el('div', { className: 'choices' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))))] : []),
-      el('h2', { textContent: open.length ? 'Open' : 'Nothing open here' }),
-      ...open.slice(0, SHOWN).map(j => job(j, room)),
+      ...(open.length ? [] : line('Nothing open here')),
+      ...open.slice(0, SHOWN).map(j => { const d = job(j, room); d.className = 'todo'; return d; }),
       ...(open.length > SHOWN ? [fold('more', 'Show all open', ...open.slice(SHOWN).map(j => job(j, room)))] : []),
+      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]))] : []),
       ...(done.length ? [fold('done', 'Finished', ...done.map(j => job(j, room)))] : []),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
-      ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
+      ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
       ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
   }
