@@ -1,7 +1,7 @@
-// The map: a folded part of the page. Pins are the button: tap one to see it and change it there.
+// The map. Names and pins are the buttons: a name opens that place, a pin shows that extinguisher.
 const FarmMap = (() => {
   const box = $('mapBox');
-  let map, set, pins, names, me, things = [], open = null, moving = null;
+  let map, set, pins, names, me, far, things = [], open = null, moving = null;
   const say = t => { $('mapSays').textContent = t; };
 
   // latitude and longitude to map spot, and back
@@ -42,6 +42,7 @@ const FarmMap = (() => {
     map.on('zoomend', draw);
     pins = L.layerGroup().addTo(map);
     map.fitBounds(L.latLngBounds(places.filter(p => p.type === 'Building' && p.lat !== null).map(p => toMap(p.lat, p.lng))).pad(.15));
+    far = map.getZoom();
     map.on('click', () => { if (!moving) show(null); });
     say('');
   }
@@ -75,11 +76,14 @@ const FarmMap = (() => {
     // Building names, leaving out any that would sit on top of another.
     names.clearLayers();
     const put = [];
-    for (const p of places) if (p.type === 'Building' && p.lat !== null) {
-      const at = toMap(p.lat, p.lng), q = map.latLngToLayerPoint(at), half = p.name.length * 4.2;
-      if (put.some(o => Math.abs(o.q.x - q.x) < o.half + half && Math.abs(o.q.y - q.y) < 18)) continue;
+    // Buildings always; paddocks, fields and the rest once you zoom in.
+    const first = p => p.type === 'Building' ? 0 : 1;
+    for (const p of [...places].sort((a, b) => first(a) - first(b))) if (p.lat !== null && (!first(p) || map.getZoom() > far + .5)) {
+      const at = toMap(p.lat, p.lng), q = map.latLngToLayerPoint(at), half = p.name.length * 4.2 + 6;
+      if (put.some(o => Math.abs(o.q.x - q.x) < o.half + half && Math.abs(o.q.y - q.y) < 30)) continue;
       put.push({ q, half });
-      L.marker(at, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'name', iconSize: null, html: el('span', { textContent: p.name }).outerHTML }) }).addTo(names);
+      L.marker(at, { title: p.name, interactive: can.includes('work'), icon: L.divIcon({ className: 'name', iconSize: null, html: el('span', { textContent: p.name }).outerHTML }) })
+        .on('click', () => { if (!moving) go({ name: 'place', place: p.id }); }).addTo(names);
     }
     const here = freshSpot();
     if (me) me.remove();
@@ -142,7 +146,7 @@ const FarmMap = (() => {
   }
 
   async function refresh() {
-    if (!can.includes('map') || !box.open || !map || moving) return;
+    if (!can.includes('map') || box.hidden || !map || moving) return;
     try {
       const got = (await Server.call('things')).things;
       if (moving) return;
@@ -157,16 +161,21 @@ const FarmMap = (() => {
     } catch { if (!$('mapSays').textContent) say('No signal. These are the last pins this phone got.'); }
   }
 
-  box.ontoggle = async () => {
-    if (!box.open) { if (!moving) show(null); return; }
+  let starting = null;
+  async function shown() {
     findSpot();
-    try {
-      await start();
-      map.invalidateSize();
-      things = await Store.get('things') || [];
-      draw();
-      refresh();
-    } catch { say('The map needs signal the first time.'); }
-  };
-  return { refresh };
+    if (starting) return;
+    if (map) { map.invalidateSize(); if (!moving) draw(); return; }
+    starting = (async () => {
+      try {
+        await start();
+        things = await Store.get('things') || [];
+        draw();
+        await refresh();
+      } catch { say('The map needs signal the first time.'); }
+    })();
+    await starting;
+    starting = null;
+  }
+  return { refresh, show: shown, bytes };
 })();

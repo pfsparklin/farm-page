@@ -18,7 +18,10 @@
   <section id="home">
     <button id="take" class="main">Take photo</button>
     <button id="unit" class="second" hidden>Extinguisher</button>
+    <div class="pair"><button id="goMap" class="second" hidden>Map</button><button id="goList" class="second" hidden>Places</button></div>
   </section>
+
+  <button id="back" class="quiet" hidden>Back</button>
 
   <section id="snapBox" hidden>
     <p id="snapCount"></p>
@@ -34,6 +37,7 @@
     <h2 id="whereLabel">Where</h2>
     <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
     <select id="allPlaces" aria-label="All places"></select>
+    <select id="room" aria-label="Room" hidden></select>
     <div id="kindBox">
       <h2 id="kindLabel">Kind</h2>
       <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
@@ -46,14 +50,14 @@
 
   <p id="status" role="status"></p>
 
-  <details id="mapBox" hidden>
-    <summary>Map</summary>
-    <div id="mapPart">
-      <div id="map" aria-label="Map of the farm"></div>
-      <p id="mapSays" role="status"></p>
-      <div id="pin"></div>
-    </div>
-  </details>
+  <section id="mapBox" hidden>
+    <div id="map" aria-label="Map of the farm"></div>
+    <p id="mapSays" role="status"></p>
+    <div id="pin"></div>
+  </section>
+
+  <section id="listBox" hidden></section>
+  <section id="placeBox" hidden></section>
 
   <details id="recentBox" hidden>
     <summary>Recent</summary>
@@ -64,5 +68,6 @@
 <script src="store.js"></script>
 <script src="app.js"></script>
 <script src="map.js"></script>
+<script src="places.js"></script>
 </body>
 </html>

@@ -53,7 +53,8 @@ const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: 
 async function addPhoto(file) {
   const now = new Date();
   const photo = { blob: await shrink(file), taken: `${day(now)} ${clock(now)}` };
-  draft ||= fresh();
+  draft ||= fresh(aim ? { ...aim, kind: 'Problem' } : {});
+  aim = null;
   if (draft.guided) {
     photo.step = draft.step;
     draft.photos = [...draft.photos.filter(p => p.step !== photo.step), photo].sort((a, b) => a.step - b.step);
@@ -64,7 +65,8 @@ async function addPhoto(file) {
   findSpot();
   await show();
 }
-$('take').onclick = $('more').onclick = () => $('camera').click();
+let aim = null;                         // the place a report was started from
+$('take').onclick = $('more').onclick = () => { aim = null; $('camera').click(); };
 $('camera').onchange = async () => {
   const file = $('camera').files[0];
   $('camera').value = '';
@@ -167,8 +169,14 @@ function showPlaces() {
   $('where').replaceChildren(...top.map(p => el('button', { type: 'button', textContent: p.name, ariaPressed: String(p.id === draft.place), onclick: () => pick(p.id) })));
   $('allPlaces').replaceChildren(el('option', { value: '', textContent: 'All places' }),
     ...[...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(p => el('option', { value: p.id, textContent: p.name })));
+  const rooms = draft.guided ? [] : Places.roomsOf(draft.place);
+  $('room').hidden = !rooms.length;
+  $('room').replaceChildren(el('option', { value: '', textContent: 'Room, if it matters' }), ...rooms.map(r => el('option', { value: r, textContent: r })));
+  $('room').value = draft.room || '';
 }
+$('room').onchange = e => { draft.room = e.target.value; keepDraft(); };
 function pick(id) {
+  if (draft.place !== id) draft.room = '';
   draft.place = id;
   keepDraft();
   showPlaces();
@@ -225,16 +233,35 @@ const refresh = () => draft ? null : show();   // never redraw under somebody fi
 async function send() {
   const before = await unfinished();
   const left = await Sender.run(refresh).catch(() => 1);
-  if (before && !left) FarmMap.refresh();
+  if (before && !left) { FarmMap.refresh(); Places.refresh(true); }
   await refresh();
   if (left) (await navigator.serviceWorker?.ready.catch(() => null))?.sync?.register('send').catch(() => {});
 }
 setInterval(async () => { if (!document.hidden && await unfinished()) send(); }, 20000);
 addEventListener('online', send);
+
+// ---------- moving around ----------
+let view = history.state || { name: 'home' };            // home, map, list, or one place (and maybe one of its rooms)
+function go(to) {
+  view = to;
+  history.pushState(to, '');
+  note = '';
+  show().then(() => scrollTo(0, 0));
+}
+addEventListener('popstate', e => {
+  if (draft) { history.pushState(view, ''); return; }    // an unfinished entry stays until it is saved or discarded
+  view = e.state || { name: 'home' };
+  note = '';
+  show().then(() => scrollTo(0, 0));
+});
+$('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
+$('goMap').onclick = () => go({ name: 'map' });
+$('goList').onclick = () => go({ name: 'list' });
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { begin(); send(); if (snapping()) openCamera(); return; }
   closeCamera();
-  if (!draft && !$('mapBox').open) stopSpot();
+  if (!draft && view.name !== 'map') stopSpot();
 });
 navigator.serviceWorker?.addEventListener('message', refresh);
 const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length;
@@ -246,7 +273,11 @@ async function show() {
   const [entries, trouble, link] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link')]);
   entries.sort((a, b) => b.at - a.at);
   const ready = link && places.length;
-  $('home').hidden = !!draft || !ready;
+  const at = name => !draft && ready && view.name === name;
+  $('home').hidden = !at('home');
+  $('goMap').hidden = !can.includes('map');
+  $('goList').hidden = !can.includes('work');
+  $('back').hidden = !!draft || !ready || view.name === 'home';
   $('unit').hidden = !can.includes('extinguisher');
   $('draft').hidden = !draft || snapping();
   $('snapBox').hidden = !snapping();
@@ -267,16 +298,21 @@ async function show() {
     if (!link) lines.push('This phone is not connected. Open your setup link.');
     else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
     else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
-    if (last?.state === 'saved') lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}, ${hour(last.at)}`);
+    if (last?.state === 'saved') lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}, ${hour(last.at)}`);
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
-  $('mapBox').hidden = !!draft || !ready || !can.includes('map');
-  $('recentBox').hidden = !!draft || !entries.length;
+  $('mapBox').hidden = !at('map');
+  if (at('map')) FarmMap.show();
+  $('listBox').hidden = !at('list');
+  $('placeBox').hidden = !at('place');
+  if (at('list')) Places.list();
+  if (at('place')) Places.page(view, entries);
+  $('recentBox').hidden = !at('home') && ready || !!draft || !entries.length;
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
     const state = { waiting: 'Waiting to send', saved: 'Saved', stuck: `Not saved: ${e.why}` }[e.state];
-    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : ' (not sent yet)'}` }),
+    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : ' (not sent yet)'}` }),
       el('div', {}, el('p', { textContent: `${e.kind}${e.thing ? ' ' + e.thing : ''}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
         ...e.photos.filter(p => p.url).map((p, i, all) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: all.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.putEntry({ ...e, state: 'waiting' }); send(); } })] : []),
@@ -317,6 +353,7 @@ const begin = () => beginning ||= (async () => {
     const out = await Server.call(link.connected ? 'places' : 'connect', {}, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
+    Places.refresh();
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
     if (err.code === 'closed') note = 'This setup link has closed. Ask for a new one.';
@@ -329,15 +366,16 @@ const begin = () => beginning ||= (async () => {
   if (!places.length) setTimeout(begin, 8000);
 });
 
-(async () => {
+addEventListener('DOMContentLoaded', async () => {    // once map.js and places.js are here too
   await connect();
   places = await Store.get('places') || [];
   can = await Store.get('can') || [];
   draft = await Store.get('draft') || null;
+  await Places.load();
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
   navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   begin();
   send();
-})();
+});

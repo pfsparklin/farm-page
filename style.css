@@ -27,8 +27,7 @@ summary { list-style-position: inside; }
 #recent details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
 #recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }
-#mapPart { display: grid; gap: .75rem; padding-top: .5rem; }
-#map { height: min(65vh, 34rem); border-radius: .75rem; background: #0c100f; z-index: 0; font: inherit; }
+#map { height: min(72vh, 44rem); border-radius: .75rem; background: #0c100f; z-index: 0; font: inherit; }
 #mapSays, #pin p, #pin h2 { margin: 0; overflow-wrap: anywhere; }
 #mapSays:empty, #pin:empty { display: none; }
 #pin { display: grid; gap: .5rem; }
@@ -36,8 +35,8 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #pin img { width: 100%; border-radius: .75rem; display: block; margin-top: .5rem; }
 #map .pin { display: grid; place-items: center; background: #c62828; color: #fff; border: 2px solid #fff; border-radius: 50%; font-size: 1rem; }
 #map .pin.on { background: #fff; color: #111; border: 4px solid #c62828; }
-#map .name { white-space: nowrap; pointer-events: none; font-size: .85rem; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
-#map .name span { display: inline-block; transform: translate(-50%, 1.1rem); }
+#map .name { white-space: nowrap; font-size: .85rem; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
+#map .name span { display: inline-block; transform: translate(-50%, .4rem); padding: .5rem .35rem; }
 #map a { min-height: 0; color: #111; }
 #snapBox h1, #snapBox p { margin: 0; }
 #snapBox h1 { font-size: 1.75rem; line-height: 1.2; }
@@ -47,3 +46,16 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #shots.three { grid-template-columns: repeat(3, 1fr); }
 #shots.three button { padding: .6rem 0; font-size: min(1.125rem, 4.4vw); }
 #kindBox { display: grid; gap: .75rem; }
+#back { justify-self: start; min-width: 7rem; }
+#listBox .choices button { flex: 1 1 45%; min-height: 3.5rem; }
+#placeBox h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; }
+#placeBox details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
+#placeBox p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#placeBox img { width: 100%; border-radius: .75rem; display: block; margin-top: .5rem; }
+.plan { width: 100%; height: auto; display: block; background: #0c100f; border-radius: .75rem; }
+.plan g { cursor: pointer; }
+.plan rect { fill: var(--box); stroke: var(--ink); stroke-width: .35; }
+.plan .busy rect { fill: #5a4310; }
+.plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
+.plan g:focus-visible { outline: none; }
+.plan g:focus-visible rect { stroke: #fff; stroke-width: 1; }

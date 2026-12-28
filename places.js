@@ -1,0 +1,133 @@
+// The list of places, and one page that looks the same for every place and every room:
+// Report, rooms, open jobs, finished jobs, the log, plans.
+const Places = (() => {
+  const SHOWN = 3;             // open jobs shown before "Show all"
+  const GROUPS = [['Buildings', ['Building']], ['Whole areas', ['Area']], ['Paddocks and fields', ['Paddock', 'Field', 'Garden', 'Arena']], ['Roads, water and the rest', null]];
+  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, drawn = '';
+
+  const load = async () => { work = await Store.get('work') || work; };
+  /** Gets the newest jobs and log. What the phone already has stays on screen meanwhile. */
+  function refresh(now) {
+    if (!can.includes('work') || (!now && Date.now() - got < 30000)) return asking;
+    return asking ||= Server.call('work').then(async out => {
+      delete out.ok;
+      work = out;
+      got = Date.now();
+      await Store.set('work', work);
+      if (!draft) await show();
+    }).catch(() => {}).finally(() => { asking = null; });
+  }
+
+  const place = id => places.find(p => p.id === id);
+  const roomsOf = id => [...new Set(work.rooms.filter(r => r.place === id).map(r => r.name))];
+  /** The place that stands for its whole area, such as a building. It shows the jobs of all its rooms. */
+  const whole = p => places.find(q => q.area === p.area && q.sub === 'General' && !['Water', 'Utility'].includes(q.type)) === p;
+  const jobsAt = (p, room) => work.jobs.filter(j => j.area === p.area && (room ? j.sub === room : whole(p) || (p.sub !== 'General' && j.sub === p.sub)));
+  const rank = j => (j.status === 'Idea / Someday' ? 10 : 0) + (j.status === 'In progress' ? 0 : 1) + ({ High: 0, Medium: 2, Low: 4 }[j.rank] ?? 2);
+  const isOpen = j => j.status !== 'Done';
+
+  function list() {
+    refresh();
+    const left = new Set(places);
+    $('listBox').replaceChildren(...GROUPS.flatMap(([title, types]) => {
+      const some = [...left].filter(p => !types || types.includes(p.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      some.forEach(p => left.delete(p));
+      return some.length ? [el('h2', { textContent: title }), el('div', { className: 'choices' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => go({ name: 'place', place: p.id }) })))] : [];
+    }));
+  }
+
+  const fold = (key, title, ...kids) => { const d = el('details', {}, el('summary', { textContent: title }), el('div', {}, ...kids)); d.dataset.key = key; return d; };
+  const line = t => t ? [el('p', { textContent: t })] : [];
+
+  function photosButton(entry) {
+    const into = el('div');
+    return [el('button', { type: 'button', textContent: 'Show photos', onclick: async e => {
+      const button = e.target;
+      button.disabled = true;
+      try {
+        const { photos } = await Server.call('photos', { entry });
+        if (!photos.length) into.replaceChildren(el('p', { textContent: 'No photos.' }));
+        for (const [i, id] of photos.entries()) into.append(el('img', { src: URL.createObjectURL(FarmMap.bytes((await Server.call('photo', { id })).data)), alt: `Photo ${i + 1}` }));
+        button.remove();
+      } catch (err) { button.disabled = false; into.replaceChildren(el('p', { textContent: err.stop ? err.message : 'No answer. Photos need signal.' })); }
+    } }), into];
+  }
+
+  function job(j, room) {
+    const entry = (j.notes.match(/Farm Log ([\w-]+\d|[0-9a-f]{8})\b/) || [])[1];
+    const says = el('p', { role: 'status', hidden: true });
+    return fold('job' + j.key, (room || j.sub === 'General' || !j.sub ? '' : j.sub + ': ') + j.what,
+      ...line([j.status, isOpen(j) && j.rank ? j.rank : '', j.due ? 'due ' + j.due : ''].filter(Boolean).join(', ')), ...line(j.notes),
+      ...(entry ? photosButton(entry) : []),
+      el('button', { type: 'button', textContent: isOpen(j) ? 'Mark done' : 'Open again', onclick: async e => {
+        e.target.disabled = true;
+        try {
+          j.status = (await Server.call('done', { job: j.key, done: isOpen(j) })).status;
+          await Store.set('work', work);
+          drawn = '';
+          await show();
+        } catch (err) { e.target.disabled = false; says.hidden = false; says.textContent = err.stop ? err.message : 'Not saved. This needs signal.'; }
+      } }), says);
+  }
+
+  // ---------- the drawing of the rooms ----------
+  const svg = (tag, at = {}, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; };
+  function plan(id, floor, only) {
+    const parts = work.rooms.filter(r => r.place === id && r.floor === floor && r.box);
+    if (!parts.length) return [];
+    const x1 = Math.min(...parts.map(r => r.box[0])), y1 = Math.min(...parts.map(r => r.box[1])), x2 = Math.max(...parts.map(r => r.box[0] + r.box[2])), y2 = Math.max(...parts.map(r => r.box[1] + r.box[3]));
+    const p = place(id);
+    const wide = Math.max(x2 - x1, 60);
+    return [svg('svg', { class: 'plan', viewBox: `${x1 - 1} ${y1 - 1} ${wide + 2} ${y2 - y1 + 2}`, 'aria-label': `${placeName(id)}, ${floor}` },
+      ...[...new Set(parts.map(r => r.name))].map(name => {
+        const mine = parts.filter(r => r.name === name);
+        const [x, y, w, h] = mine.map(r => r.box).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0];   // the name goes in the biggest part
+        const turn = h > w * 1.6, along = turn ? h : w, across = turn ? w : h;
+        const one = name.length * .58, words = name.split(' '), long = Math.max(...words.map(t => t.length)) * .58;
+        const flat = Math.min(3.4, along * .92 / one, across * .8), stacked = Math.min(3.4, along * .92 / long, across * .85 / words.length / 1.15);
+        const lines = stacked > flat ? words : [name], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
+        const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': name, class: jobsAt(p, name).some(isOpen) ? 'busy' : '' },
+          ...mine.map(r => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3] })),
+          svg('text', { 'font-size': size, transform: turn ? `rotate(-90 ${cx} ${cy})` : '' }, ...lines.map((t, i) => { const s = svg('tspan', { x: cx, y: cy + (i - (lines.length - 1) / 2) * size * 1.15 }); s.textContent = t; return s; })));
+        g.onclick = () => go({ name: 'place', place: id, room: name });
+        g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick(); } };
+        return g;
+      }))];
+  }
+
+  function page({ place: id, room }, entries) {
+    refresh();
+    const p = place(id), box = $('placeBox');
+    if (!p) { box.replaceChildren(el('p', { textContent: 'That place is no longer in the list.' })); return; }
+    const local = entries.filter(e => e.place === id && (!room || e.room === room) && e.state !== 'saved');
+    // Leave the page alone when nothing changed, so nothing moves under a finger.
+    const now = JSON.stringify([id, room, work, local.map(e => [e.id, e.state])]);
+    if (now === drawn && box.childElementCount) return;
+    const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
+    drawn = now;
+    box.dataset.at = id + '/' + (room || '');
+
+    const jobs = jobsAt(p, room).sort((a, b) => rank(a) - rank(b)), open = jobs.filter(isOpen), done = jobs.filter(j => !isOpen(j));
+    const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
+    const log = work.log.filter(l => l.place === id && (!room || l.note.startsWith(room + ': '))).slice(-30).reverse();
+    const units = work.things.filter(t => t.area === p.area && (room ? t.sub === room : whole(p)));
+    const late = t => t.service && new Date(t.service) < new Date();
+    box.replaceChildren(
+      el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
+      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => { aim = { place: id, room: room || '' }; $('camera').click(); } }),
+      ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
+      ...floors.flatMap((f, i) => i === 0 ? [...(floors.length > 1 ? [el('h2', { textContent: f })] : []), ...plan(id, f)] : [fold('floor' + f, f, ...plan(id, f))]),
+      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'All rooms' : 'All parts', el('div', { className: 'choices' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))))] : []),
+      el('h2', { textContent: open.length ? 'Open' : 'Nothing open here' }),
+      ...open.slice(0, SHOWN).map(j => job(j, room)),
+      ...(open.length > SHOWN ? [fold('more', 'Show all open', ...open.slice(SHOWN).map(j => job(j, room)))] : []),
+      ...(done.length ? [fold('done', 'Finished', ...done.map(j => job(j, room)))] : []),
+      ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
+        ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
+      ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
+      ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []));
+    box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
+  }
+
+  return { load, refresh, list, page, roomsOf };
+})();

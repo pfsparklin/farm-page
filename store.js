@@ -78,7 +78,7 @@ const Sender = {
           }
           const p = e.photos[i];
           const out = await Server.call('save', {
-            id: e.id, place: e.place, kind: e.kind, note: e.note, date: e.date, lat: e.lat, lng: e.lng,
+            id: e.id, place: e.place, room: e.room || '', kind: e.kind, note: e.note, date: e.date, lat: e.lat, lng: e.lng,
             photo: { n: i + 1, taken: p.taken, data: await toBase64(p.blob) },
           });
           const now = await Store.entry(id);
