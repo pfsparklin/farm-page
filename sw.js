@@ -1,6 +1,6 @@
 // Lets the page open with no signal, and finishes sending after the page is closed.
 importScripts('store.js');
-const CACHE = 'farm-e0fd032b8e';   // publish.sh fills this in, so every release is taken as a whole
+const CACHE = 'farm-543dc0c347';   // publish.sh fills this in, so every release is taken as a whole
 const FILES = ['./', 'app.js', 'map.js', 'places.js', 'store.js', 'style.css', 'leaflet.js', 'leaflet.css', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// Opens from the phone at once. A new version downloads in the background and shows the next time it opens.
+// Opens from the phone at once. A new version downloads in the background; app.js shows it when nobody is in the middle of something.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;

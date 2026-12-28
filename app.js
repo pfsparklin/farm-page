@@ -258,8 +258,24 @@ $('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
 $('goMap').onclick = () => go({ name: 'map' });
 $('goList').onclick = () => go({ name: 'list' });
 
+// ---------- staying up to date ----------
+// A new version shows by itself, but only before the first tap: never under a finger, an open entry or a photo on its way.
+let newest = null, arrived = false, touched = false, picking = false;
+const renew = () => { if (arrived && !touched && !picking && !draft && !snapping()) location.reload(); };
+for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { touched = true; }, true);
+$('camera').addEventListener('click', () => { picking = touched = true; });
+for (const kind of ['change', 'cancel']) $('camera').addEventListener(kind, () => { picking = false; });
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { arrived = true; renew(); });
+setInterval(() => { if (!document.hidden) begin(); }, 300000);   // left open: the newest jobs every five minutes
+
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { begin(); send(); if (snapping()) openCamera(); return; }
+  if (!document.hidden) {
+    if (!picking) touched = false;                       // coming back from the phone's own camera is not a fresh start
+    newest?.update().catch(() => {});
+    renew(); begin(); send();
+    if (snapping()) openCamera();
+    return;
+  }
   closeCamera();
   if (!draft && view.name !== 'map') stopSpot();
 });
@@ -374,7 +390,7 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
   await Places.load();
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
-  navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).then(r => { newest = r; }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   begin();
   send();
