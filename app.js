@@ -216,6 +216,7 @@ const begin = () => beginning ||= (async () => {
     const out = await Server.call(link.connected ? 'places' : 'connect', {}, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
+    if (draft) showKinds();   // a photo taken before the answer came still gets every button
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
     if (err.code === 'closed') note = 'This setup link has closed. Ask for a new one.';
