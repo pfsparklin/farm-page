@@ -24,6 +24,7 @@ const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === gr
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
+const ON_FARM = 1500;      // metres from the nearest place; farther away, such as at home, the location says nothing
 
 let places = [], can = [], draft = null, spot = null, watching = null, lastSaved = null, busy = false, note = '';
 
@@ -41,18 +42,38 @@ const metres = (a, b) => {
 };
 
 // ---------- location ----------
+let denied = false;
 function findSpot() {
   if (watching !== null || !navigator.geolocation) return;
   watching = navigator.geolocation.watchPosition(p => {
     spot = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
-    if (draft && !draft.place && !$('draft').hidden) { fillPlace(); showPlaces(); }
-  }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+    denied = false;
+    // It fills in the place once. After that, and while they are choosing one, nothing here moves by itself.
+    if (draft && !draft.place && !$('draft').hidden && !$('whereFold').contains(document.activeElement)) { fillPlace(); if (draft.place) showPlaces(); }
+  }, err => { if (err.code === 1) { denied = true; stopSpot(); } }, { enableHighAccuracy: true, maximumAge: 15000 });
+}
+/** Waits until the phone knows where it is. Says why when it can't. */
+function locate() {
+  if (freshSpot()) return Promise.resolve('');
+  if (!navigator.geolocation) return Promise.resolve('This device has no location.');
+  stopSpot();                                              // asked again, so the phone looks again
+  findSpot();
+  return new Promise(done => {
+    const began = Date.now(), wait = setInterval(() => {
+      if (freshSpot()) { clearInterval(wait); done(''); }
+      else if (recent()) { clearInterval(wait); done('You are not on the farm now.'); }
+      else if (denied) { clearInterval(wait); done('Location is off for Fieldbook. Turn it on in the phone\u2019s settings.'); }
+      else if (Date.now() - began > 15000) { clearInterval(wait); done(''); }
+    }, 100);
+  });
 }
 function stopSpot() {
   if (watching !== null) navigator.geolocation.clearWatch(watching);
   watching = null;
 }
-const freshSpot = () => spot && Date.now() - spot.at < 120000 ? spot : null;
+const recent = () => spot && Date.now() - spot.at < 120000;
+/** Where the phone is, when that is recent and on the farm. */
+const freshSpot = () => recent() && places.some(q => q.lat !== null && metres(spot, q) < ON_FARM) ? spot : null;
 
 // ---------- taking a photo ----------
 async function shrink(file) {
@@ -76,8 +97,8 @@ const fresh = (more = {}) => {
   return { id: hex(4), at: now.getTime(), date: day(now), report: 'blank', place: null, also: [], rooms: [], kind, rank, note: '', photos: [], step: null, seen: 0,
     auto: ['kind', 'rank', ...(more.place ? ['place'] : []), ...(more.rooms?.length ? ['room'] : [])], ...more };
 };
-const start = more => { reopened = ''; placing = false; typing = false; $('other').value = ''; return fresh(more); };
-const steps = () => REPORTS[draft.report].steps;
+const start = more => { reopened = ''; typing = false; $('other').value = ''; return fresh(more); };
+const steps = () => draft.edit ? [] : REPORTS[draft.report].steps;   // a saved report asks for nothing more
 /** Another type for the report that is open: it fills in what it knows, but never over their own pick. */
 function retype(report) {
   Object.assign(draft, { report, kind: REPORTS[report].kind });
@@ -262,7 +283,7 @@ async function showSnap() {
   $('cardName').textContent = extra ? $('cardName').textContent : `${name}, ${draft.step + 1}\u00a0of\u00a0${all.length}`;
   $('skip').textContent = extra ? 'Done' : 'Skip';
   $('skip').hidden = extra && !n || !!draft.photos.find(p => p.step !== undefined && p.step === draft.step);
-  pictures($('taken'), draft.photos.slice(-4).map(p => el('img', { alt: '', src: URL.createObjectURL(p.blob) })));
+  pictures($('taken'), draft.photos.filter(p => p.blob).slice(-4).map(p => el('img', { alt: '', src: URL.createObjectURL(p.blob) })));
   await openCamera();
   $('film').play().catch(() => {});
 }
@@ -291,30 +312,28 @@ function choices(name, all, picked, set) {
   return { open: true, put };
 }
 
-// Tapping the spot on the map fills in the place and the room too.
-let placing = false, left = false;        // left: the step back of the map is taken
-$('tapSpot').onclick = async () => {
-  placing = true;
-  history.pushState(view, '');                           // so the phone's back button returns to the entry
-  await show();
-  scrollTo(0, 0);
-  FarmMap.aim(draft, draft.place && pinSpot(draft.rooms[0]), !draft.auto.includes('place'), async got => {
-    placing = false;
-    if (!left) { left = true; history.back(); }
-    if (got) {
-      mine('place');
-      if (got.place && got.place !== draft.place) { draft.place = got.place; draft.also = []; draft.rooms = []; }
-      if (got.room && !draft.rooms.includes(got.room)) draft.rooms = [got.room];
-      draft.tap = got.at;
-      reopened = '';
-      await keepDraft();
-    }
-    await show();
-    $('tapSpot').scrollIntoView({ block: 'center' });
+let left = false;                        // the step back in the phone's history is taken
+/** The small map: the pin sits where it will be saved. Moving it fills in the place and the room too. */
+async function showSpot() {
+  const open = draft, box = $('spotBox');
+  if (!can.includes('spot')) { box.hidden = true; return; }
+  box.hidden = false;
+  const about = { id: draft.id, place: draft.place, room: draft.rooms[0] || '', byHand: !draft.auto.includes('place') && !draft.pinned };
+  const there = await FarmMap.pinMap(about, () => draft?.place && pinSpot(draft.rooms[0]), async got => {
+    if (!draft) return;
+    mine('place'); mine('room');
+    if (got.place && got.place !== draft.place) Object.assign(draft, { place: got.place, also: [], rooms: [], pinned: true });   // the pin picked it, so the pin may change it again
+    if (!draft.rooms.includes(got.room)) draft.rooms = got.room ? [got.room] : [];
+    draft.tap = got.at;
+    reopened = ''; typing = false;
+    if (note === 'Pick a place.') say('');
+    showPlaces();
+    await keepDraft();
   });
-};
+  if (draft === open) { box.hidden = !there; $('spotSays').textContent = draft.place ? 'Hold the pin to move it.' : 'Tap the map to put the pin there.'; }
+}
 /** Where the pin of this report is: where they put it, or else in its room, by the phone, or on the place itself. */
-const pinSpot = room => { const here = freshSpot(); return draft.tap || FarmMap.spotFor(draft.place, room, here && here.acc <= GOOD_FIX ? here : null); };
+const pinSpot = room => { const here = !draft.edit && freshSpot(); return draft.tap || FarmMap.spotFor(draft.place, room, here && here.acc <= GOOD_FIX ? here : null); };
 const pickedPlaces = () => draft.place ? [draft.place, ...(draft.also || [])] : [];
 function showPlaces() {
   const here = freshSpot();
@@ -324,17 +343,18 @@ function showPlaces() {
     : [...used.map(id => places.find(p => p.id === id)).filter(Boolean), ...places.filter(p => !used.includes(p.id))];
   const unit = draft.kind === 'Extinguisher', top = order.filter(p => !unit || !here || p.type === 'Building').slice(0, unit ? 4 : NEAR).map(p => p.id);
   const where = choices('where', top, pickedPlaces(), ([first = null, ...rest]) => {
-    if (first !== draft.place) { draft.rooms = []; draft.tap = null; }
+    if (first !== draft.place) { draft.rooms = []; draft.tap = null; draft.pinned = false; }
     draft.place = first;
     draft.also = rest;
   });
   $('allPlaces').hidden = !where.open;
-  $('tapSpot').hidden = !can.includes('spot');
-  const picture = draft.place && can.includes('spot') && FarmMap.picture(pinSpot(draft.rooms[0]), draft.place, draft.rooms[0]);
-  $('tapSpot').replaceChildren(...(picture ? [picture, el('span', { textContent: 'Move the pin' })] : ['Tap the spot on the map']));
-  $('tapSpot').classList.toggle('mini', !!picture);
-  $('allPlaces').replaceChildren(el('option', { value: '', textContent: 'All places' }),
-    ...[...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).filter(p => !pickedPlaces().includes(p.id)).map(p => el('option', { value: p.id, textContent: p.name })));
+  showSpot();
+  const rest = [...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).filter(p => !pickedPlaces().includes(p.id)), key = JSON.stringify(rest.map(p => [p.id, p.name]));
+  if ($('allPlaces').dataset.key !== key) {                // an open list closes when it is filled again
+    $('allPlaces').dataset.key = key;
+    $('allPlaces').replaceChildren(el('option', { value: '', textContent: 'All places' }), ...rest.map(p => el('option', { value: p.id, textContent: p.name })));
+  }
+  $('allPlaces').value = '';
   $('allPlaces').onchange = e => { if (e.target.value) where.put([...(reopened === 'where' ? pickedPlaces() : []), e.target.value]); };
 
   const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
@@ -361,26 +381,58 @@ function written() {
   const text = [type, first && !room ? first : '', draft.note.trim()].filter(Boolean).join(': ');
   return { room, note: [text.replace(/([^.!?:])$/, also.length ? '$1.' : '$1'), also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
 }
+/** The words of a saved report as they were typed, without the type, room and other places that went in front of and behind them. */
+function typed(e) {
+  if (e.said !== undefined) return e.said;
+  const { name, kind, plain } = REPORTS[draft.report];
+  let text = String(e.note || '').replace(/ ?Also: [^:]*$/, m => draft.also.length || draft.rooms.length > 1 ? '' : m);
+  for (const lead of [kind === 'Problem' && !plain ? name : '', ...draft.rooms.filter(r => r !== e.room)]) if (lead && (text === lead || text.startsWith(lead + ': '))) text = text.slice(lead.length + 2);
+  return text;
+}
+/** Opens a saved report again. Only what they change is sent, and the sheet keeps what it was. */
+async function edit(e) {
+  if (draft || busy) return;
+  const report = REPORTS[e.report] ? e.report : { Problem: 'blank', Outlet: 'outlet', Extinguisher: 'extinguisher' }[e.kind] || 'note';
+  draft = start({ report, edit: e.id, date: e.date, place: e.place, also: e.also || [], rooms: e.rooms?.length ? e.rooms : e.room ? [e.room] : [], tap: e.tap || null, photos: e.photos.map(p => ({ ...p, had: true })) });
+  Object.assign(draft, { rank: e.rank || draft.rank, auto: [], note: typed(e) });
+  draft.was = state();
+  history.pushState({ ...view, entry: true }, '');
+  note = '';
+  await keepDraft();
+  await show();
+  scrollTo(0, 0);
+}
+/** What can be changed in a report, as it is now. */
+const state = () => { const { room, note } = written(), { place, rank, tap, kind } = draft; return { place, room, note, rank, tap: tap || null, kind: kind === 'Note' ? 'Photo' : kind }; };
+function changed() {
+  const a = draft.was, b = state(), same = k => JSON.stringify(a[k]) === JSON.stringify(b[k]), moved = !same('place') || !same('room');
+  return [moved && 'where', !same('note') && 'note', !same('kind') && 'kind', b.kind === 'Problem' && !(same('rank') && same('kind')) && 'rank',
+    (!same('tap') || ((moved || !same('kind')) && ['Problem', 'Outlet'].includes(b.kind))) && 'pin'].filter(Boolean);
+}
+/** Whether closing this report would lose something. */
+const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !!draft.note.trim();
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.startsWith('Add a')) say(''); };
 
 const plainOf = group => usable(group).find(k => REPORTS[k].plain);
 /** What it is, in one line. Opened: the two groups, and the kinds of this one. A kind folds it again. */
 function showKinds() {
-  const { group, name, plain } = REPORTS[draft.report], all = usable(group);
+  const { group, name, plain } = REPORTS[draft.report], unit = k => REPORTS[k].kind === 'Extinguisher', all = usable(group).filter(k => !draft.edit || !unit(k));
+  $('kindBox').hidden = !!draft.edit && unit(draft.report);   // an extinguisher has its own list, so it stays one
   $('kindNow').textContent = !plain ? name : all.length > 1 ? 'pick one' : name;
   $('groups').replaceChildren(...GROUPS.map(g => button(g, () => { if (g !== group) retype(plainOf(g)); }, { ariaPressed: String(g === group) })));
   $('kind').replaceChildren(...(all.length > 1 ? all : []).map(k => button(REPORTS[k].name, () => { $('kindBox').open = false; retype(k); }, { ariaPressed: String(k === draft.report) })));
   $('rankBox').hidden = draft.kind !== 'Problem' || !can.includes('report');
-  $('fixed').hidden = draft.kind !== 'Problem' || !can.includes('fixed');
+  $('fixed').hidden = draft.kind !== 'Problem' || !can.includes('fixed') || !!draft.edit;
   $('rankNow').textContent = draft.rank;
   $('rankNow').classList.toggle('auto', draft.auto.includes('rank'));
   $('rank').replaceChildren(...RANKS.map(x => button(x, () => { draft.rank = x; mine('rank'); keepDraft(); $('rankBox').open = false; showKinds(); }, { ariaPressed: String(x === draft.rank) })));
 }
 function showShots() {
   const asked = steps();
-  $('cardName').textContent = REPORTS[draft.report].group;
-  const taken = p => el('figure', {}, el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || 'Photo' }),
-    p.step !== undefined ? button('Retake', () => shoot(p.step), { className: 'quiet' }) : button('Remove', async () => { draft.photos = draft.photos.filter(x => x !== p); await keepDraft(); showShots(); }, { className: 'quiet' }));
+  $('cardName').textContent = draft.edit ? 'Edit report' : REPORTS[draft.report].group;
+  const saved = draft.photos.filter(p => !p.blob);
+  const taken = p => !p.blob ? el('a', { className: 'box', href: p.url, target: '_blank', rel: 'noopener', textContent: saved.length > 1 ? `Open photo ${saved.indexOf(p) + 1}` : 'Open photo' })
+    : el('figure', {}, el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || 'Photo' }), p.had ? '' : p.step !== undefined ? button('Retake', () => shoot(p.step), { className: 'quiet' }) : button('Remove', async () => { draft.photos = draft.photos.filter(x => x !== p); await keepDraft(); showShots(); }, { className: 'quiet' }));
   const boxes = asked.length + draft.photos.filter(p => p.step === undefined).length, row = boxes % 3 === 0;   // a full row above: then a low one below it
   pictures($('shots'), [
     ...asked.map((t, i) => { const p = draft.photos.find(x => x.step === i); return p ? taken(p) : button(t, () => shoot(i), { className: 'box' }); }),   // a box for every photo it asks for
@@ -393,6 +445,7 @@ $('fixed').onclick = () => keep(true);                     // the job goes on th
 async function keep(fixed) {
   if (busy) return;
   const tapped = $(fixed ? 'fixed' : 'save'), says = tapped.textContent;
+  if (draft.edit && !worth()) return drop();
   if (!draft.place) { say('Pick a place.'); $('whereFold').open = true; $('whereLabel').scrollIntoView({ block: 'center' }); return; }
   busy = true;
   tapped.textContent = 'Saving';
@@ -402,13 +455,19 @@ async function keep(fixed) {
     if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
     if (!draft.photos.length && !(can.includes('report') && draft.note.trim())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
     if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
-    const words = written(), here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
+    const words = written(), here = !draft.edit && freshSpot(), ok = here && here.acc <= GOOD_FIX;
     // Something to fix, or an outlet, gets a pin even when nobody tapped the map: in its room, or where the phone is.
     const pin = fixed ? null : draft.tap || (['Problem', 'Outlet'].includes(draft.kind) && can.includes('spot') ? pinSpot(words.room) : null);
     const at = pin || (fixed && draft.tap) || (ok ? here : { lat: null, lng: null });
-    const e = { ...draft, ...words, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting' };
+    const old = draft.edit && { id: draft.edit, fields: changed() };
+    if (old) {
+      const { place, also, rooms, report, kind, rank, note: said } = draft, more = draft.photos.filter(p => !p.had);
+      await Store.change(old.id, was => ({ ...was, place, also, rooms, report, kind, rank, said, ...words, ...(old.fields.includes('pin') && { tap: pin, lat: at.lat, lng: at.lng }),
+        photos: [...was.photos, ...more], state: 'waiting', edits: [...(was.edits || []), ...(old.fields.length ? [{ id: hex(4), fields: old.fields }] : [])] }));
+    }
+    const e = old ? { id: old.id, place: draft.place } : { ...draft, ...words, said: draft.note, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting' };
     if (e.kind === 'Extinguisher') localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
-    await Store.putEntry(e);
+    if (!old) await Store.putEntry(e);
     await Store.del('draft');
     localStorage.setItem('used', JSON.stringify([e.place, ...JSON.parse(localStorage.getItem('used') || '[]').filter(x => x !== e.place)].slice(0, NEAR)));
     draft = null;
@@ -425,7 +484,7 @@ async function keep(fixed) {
 }
 /** Throws the open entry away. Its photos stay on the phone for a while, so one tap brings them back. */
 async function drop(then = leave) {
-  if (draft?.photos.length || draft?.note.trim()) await Store.set('dropped', { draft: { ...draft, step: null }, at: Date.now() });
+  if (draft && worth()) await Store.set('dropped', { draft: { ...draft, step: null }, at: Date.now() });
   draft = null;
   then();
   await Store.del('draft');
@@ -438,7 +497,7 @@ $('discard').onclick = () => { if (!busy) drop(); };
 /** X on an open report: straight to the map, and the report waits there until they finish it. */
 async function putAside() {
   const mine = draft;
-  if (!mine.photos.length && !mine.note.trim()) return drop(toMap);
+  if (!worth()) return drop(toMap);
   draft = null;
   stopSpot();
   note = '';
@@ -494,7 +553,6 @@ function go(to) {
 }
 addEventListener('popstate', e => {
   if (left) { left = false; return; }
-  if (placing) { left = true; FarmMap.cancel(); left = false; return; }
   if (draft) {
     if (snapping()) { draft.step = null; show(); }   // from the camera to the form
     else if (!draft.photos.length && !draft.note.trim()) return drop();    // nothing in it yet: back out
@@ -611,10 +669,12 @@ async function show(now) {
   const { entries, trouble, link, dropped, aside } = have;
   const ready = link && places.length;
   const at = name => !draft && ready && view.name === name;
-  const front = at('home') || at('map'), full = front && can.includes('map') || placing;
+  const front = at('home') || at('map'), full = front && can.includes('map');
   $('home').hidden = !front;
   $('name').hidden = !at('home');
-  const carded = draft ? !placing : ready && !front;
+  const carded = draft || ready && !front;
+  $('back').textContent = at('map') ? 'Whole farm' : '';   // on the map a word, on a card an arrow
+  $('back').ariaLabel = at('map') ? 'Whole farm' : 'Back';
   $('back').hidden = !(at('map') || carded && !draft && view.over > 1);   // on a card opened from another card, one step back
   $('top').hidden = !carded && !full;
   if (carded && !draft) $('cardName').textContent = view.name === 'place' ? view.room || placeName(view.place) : NAMES[view.name];
@@ -631,7 +691,7 @@ async function show(now) {
   $('resume').hidden = !(front && aside?.length);
   gone < 60000 ? $('says').append($('undo')) : $('setFold').before($('undo'));
   if (gone < 60000) setTimeout(refresh, 61000 - gone);
-  $('draft').hidden = !draft || snapping() || placing;
+  $('draft').hidden = !draft || snapping();
   $('snapBox').hidden = !snapping();
   if (!snapping()) closeCamera();
   if (snapping()) {
@@ -669,17 +729,19 @@ async function show(now) {
   $('feedbackBox').hidden = !can.includes('feedback') || !(at('feedback') || at('place'));
   if (at('feedback')) $('feedbackBox').open = true;
   $('recentBox').hidden = !(at('recent') || (!ready && !draft && entries.length));
-  if (full && !placing) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
+  if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
   if (at('list')) Places.list();
   if (at('place')) Places.page(view, entries);
   await saying();
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
-    const state = { waiting: 'Waiting to send', saved: 'Saved', stuck: `Not saved: ${e.why}` }[e.state];
-    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : ' (not sent yet)'}` }),
+    const late = e.edits?.length, state = { waiting: late ? 'Change waiting to send' : 'Waiting to send', saved: 'Saved', stuck: `${late ? 'Change not' : 'Not'} saved: ${e.why}` }[e.state];
+    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : late ? ' (change not sent yet)' : ' (not sent yet)'}` }),
       el('div', {}, el('p', { textContent: `${e.kind}${e.thing ? ' ' + e.thing : ''}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
         ...e.photos.filter(p => p.url).map((p, i, all) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: all.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
+        ...(e.changes?.length ? [el('p', { className: 'changes', textContent: e.changes.map(c => `${day(new Date(c.at)) === day(new Date()) ? hour(c.at) : day(new Date(c.at))}, ${c.what}: ${c.before || 'nothing'} → ${c.after || 'nothing'}`).join('\n') })] : []),
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.putEntry({ ...e, state: 'waiting' }); send(); } })] : []),
+        ...(can.includes('edit') ? [el('button', { type: 'button', textContent: 'Edit', onclick: () => edit(e) })] : []),
         el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: ev => remove(e, ev.target) })));
     d.dataset.id = e.id;
     d.ontoggle = () => { if (d.open) document.querySelectorAll('#recent details[open]').forEach(o => { if (o !== d) o.open = false; }); };
@@ -688,7 +750,7 @@ async function show(now) {
 }
 
 async function remove(e, button) {
-  if (button.textContent !== 'Delete for good') { button.textContent = 'Delete for good'; return; }
+  if (button.textContent !== 'Delete for good') { button.textContent = 'Delete for good'; button.classList.add('danger'); return; }
   button.closest('details').hidden = true;
   if (e.id === lastSaved) lastSaved = null;
   await Store.set('gone', [...(await Store.get('gone') || []), e.id]);  // the server is told as soon as there is signal
@@ -705,7 +767,7 @@ async function showPhones() {
     $('phones').replaceChildren(...phones.map(x => el('details', {}, el('summary', { textContent: [x.who, x.kind].filter(Boolean).join(', ') + (x.mine ? ' (this one)' : '') }),
       el('p', { textContent: x.at > 1e6 ? `Connected ${day(new Date(x.at))}` : 'Connected' }),
       ...(x.mine ? [] : [el('button', { type: 'button', textContent: 'Cut off this phone', onclick: async e => {
-        if (e.target.textContent !== 'Yes, cut it off') { e.target.textContent = 'Yes, cut it off'; return; }
+        if (e.target.textContent !== 'Yes, cut it off') { e.target.textContent = 'Yes, cut it off'; e.target.classList.add('danger'); return; }
         try { await Server.call('cut', { id: x.id }); await showPhones(); } catch (err) { e.target.textContent = err.stop ? err.message : 'No answer. Try again.'; }
       } })]))));
   } catch (err) { $('phones').textContent = err.stop ? err.message : 'This needs signal.'; }

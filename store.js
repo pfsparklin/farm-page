@@ -28,6 +28,17 @@ const Store = (() => {
     entries: () => run('entries', 'readonly', s => s.getAll()),
     entry: id => run('entries', 'readonly', s => s.get(id)),
     putEntry: e => run('entries', 'readwrite', s => s.put(e)),
+    /** Changes one entry in a single step, so the page and the sender never undo each other. Null when it is gone. */
+    change: async (id, fn) => {
+      const db = await open();
+      return new Promise((ok, no) => {
+        const t = db.transaction('entries', 'readwrite', { durability: 'strict' }), s = t.objectStore('entries'), q = s.get(id);
+        let out = null;
+        q.onsuccess = () => { if (q.result) s.put(out = fn(q.result)); };
+        t.oncomplete = () => ok(out);
+        t.onabort = t.onerror = () => no(t.error || new Error('Storage failed'));
+      });
+    },
     delEntry: id => run('entries', 'readwrite', s => s.delete(id)),
   };
 })();
@@ -72,17 +83,21 @@ const Sender = {
           const e = await Store.entry(id);              // fresh each time: it may have been deleted
           if (!e || e.state !== 'waiting') break;
           const i = e.photos.findIndex(p => !p.url);
+          const [fix] = e.edits || [];
+          if (fix && (e.logged || e.photos.some(p => p.url))) {   // the sheet has it already: tell it what changed
+            const out = await Server.call('edit', { ...body(e), edit: fix.id, fields: fix.fields, photos: e.photos.length });
+            await Store.change(id, now => ({ ...now, edits: now.edits.filter(x => x.id !== fix.id), changes: [...(now.changes || []), ...out.changes.map(c => ({ ...c, at: Date.now() }))] }));
+            continue;
+          }
           if (i < 0 && !e.photos.length && !e.logged) {    // only words
             const out = await Server.call('save', body(e));
-            const now = await Store.entry(id);
-            if (now) await Store.putEntry({ ...now, logged: true, thing: out.thing });
-            else { await Store.set('gone', [...(await Store.get('gone') || []), id]); break; }
+            if (!await Store.change(id, now => ({ ...now, logged: true, thing: out.thing }))) { await Store.set('gone', [...(await Store.get('gone') || []), id]); break; }
             continue;
           }
           if (i < 0) {
-            e.state = 'saved';
-            e.photos = e.photos.map(p => ({ url: p.url })); // the server has it, so free the space
-            await Store.putEntry(e);
+            // The server has it, so free the space. Not when it was changed again just now.
+            const now = await Store.change(id, now => now.edits?.length || now.photos.some(p => !p.url) || !(now.photos.length || now.logged) ? now : { ...now, state: 'saved', why: '', photos: now.photos.map(p => ({ url: p.url })) });
+            if (now && now.state !== 'saved') continue;
             changed();
             break;
           }
@@ -90,21 +105,17 @@ const Sender = {
           const out = await Server.call('save', { ...body(e),
             photo: { n: i + 1, taken: p.taken, data: await toBase64(p.blob) },
           });
-          const now = await Store.entry(id);
-          if (!now) {                                    // deleted while it was on its way
+          if (!await Store.change(id, now => { now.photos[i].url = out.url; if (out.thing) now.thing = out.thing; return now; })) {   // deleted while it was on its way
             await Store.set('gone', [...(await Store.get('gone') || []), id]);
             break;
           }
-          now.photos[i].url = out.url;
-          if (out.thing) now.thing = out.thing;
-          await Store.putEntry(now);
         }
         left--;
       } catch (err) {
         if (!err.stop) return left;                      // no signal, or Google is busy: try again later
         if (err.code === 'key' || err.code === 'link') { await Store.set('trouble', err.code); changed(); return left; }
-        const e = await Store.entry(id);                 // this one entry has a problem: keep it, go on
-        if (e) { e.state = 'stuck'; e.why = err.message; await Store.putEntry(e); changed(); }
+        await Store.change(id, e => ({ ...e, state: 'stuck', why: err.message }));   // this one entry has a problem: keep it, go on
+        changed();
         left--;
       }
     }
