@@ -53,19 +53,30 @@ const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: 
 const start = more => { reopened = ''; placing = false; typing = false; $('other').value = ''; return fresh(more); };
 async function addPhoto(file) {
   const now = new Date();
-  const photo = { blob: await shrink(file), taken: `${day(now)} ${clock(now)}` };
+  const photo = { blob: file, taken: `${day(now)} ${clock(now)}` };     // shown and kept as it is; made smaller meanwhile
   draft ||= start(aim ? { ...aim, kind: 'Problem' } : {});
   aim = null;
-  if (draft.guided) {
+  if (snapping()) {
     photo.step = draft.step;
-    draft.photos = [...draft.photos.filter(p => p.step !== photo.step), photo].sort((a, b) => a.step - b.step);
+    draft.photos = [...draft.photos.filter(p => p.step !== photo.step), photo].sort((a, b) => (a.step ?? 99) - (b.step ?? 99));   // extra photos come last
     nextStep();
   } else draft.photos.push(photo);
-  await keepDraft();            // on the phone before anything else can go wrong
+  const mine = draft, kept = keepDraft();   // on the phone before anything else can go wrong
   note = '';
   findSpot();
   await show();
+  await kept;
+  shrinking = shrinking.then(async () => {
+    try { photo.blob = await shrink(file); if (draft === mine) await keepDraft(); }
+    catch (err) {
+      mine.photos = mine.photos.filter(p => p !== photo);
+      if (draft !== mine) return;
+      if (!mine.guided && !mine.photos.length) await drop(); else { if (photo.step !== undefined) mine.step = photo.step; await keepDraft(); await show(); }
+      say(err.message);
+    }
+  });
 }
+let shrinking = Promise.resolve();       // Save waits for this
 let aim = null;                         // the place a report was started from
 $('take').onclick = () => { aim = null; $('camera').click(); };
 const more = el('button', { id: 'more', type: 'button', textContent: '+', ariaLabel: 'Add photo', onclick: () => $('take').click() });
@@ -135,6 +146,7 @@ $('snap').onclick = async () => {
   if (!film) return $('camera').click();
   busy = true;
   $('snap').disabled = true;
+  $('film').pause();                   // the picture stands still: it was taken
   try { await addPhoto(await snap()); } catch (err) { say(err.message); }
   finally { busy = false; $('snap').disabled = false; }
 };
@@ -155,6 +167,7 @@ async function showSnap() {
   $('snapCount').textContent = `Photo ${draft.step + 1} of ${STEPS.length}`;
   $('skip').hidden = !!draft.photos.find(p => p.step === draft.step);
   await openCamera();
+  $('film').play().catch(() => {});
 }
 const keepDraft = () => Store.set('draft', draft);
 
@@ -251,15 +264,18 @@ function showShots() {
   $('shots').className = draft.guided ? 'three' : '';
   document.querySelectorAll('#shots img').forEach(i => URL.revokeObjectURL(i.src));
   $('shots').replaceChildren(...draft.photos.map((p, i) => el('figure', {},
-    el('img', { src: URL.createObjectURL(p.blob), alt: draft.guided ? STEPS[p.step] : `Photo ${i + 1}` }),
-    ...(draft.guided ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))), ...(draft.guided ? [] : [more]));
+    el('img', { src: URL.createObjectURL(p.blob), alt: STEPS[p.step] || `Photo ${i + 1}` }),
+    ...(p.step !== undefined ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))), more);
 }
 
 $('save').onclick = async () => {
   if (busy) return;
   if (!draft.place) { say('Pick a place.'); $('whereFold').open = true; $('whereLabel').scrollIntoView({ block: 'center' }); return; }
   busy = true;
+  $('save').textContent = 'Saving';
   try {
+    await shrinking;
+    if (!draft?.photos.length) return;
     const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
     const e = { ...draft, ...written(), lat: draft.tap ? draft.tap.lat : ok ? here.lat : null, lng: draft.tap ? draft.tap.lng : ok ? here.lng : null, state: 'waiting' };
     if (e.guided) localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
@@ -273,7 +289,7 @@ $('save').onclick = async () => {
     scrollTo(0, 0);
     send();
   } catch { say('The phone could not keep this entry. It may be out of space. Nothing was lost: try Save again.'); }
-  finally { busy = false; }
+  finally { busy = false; $('save').textContent = 'Save'; }
 };
 async function drop() {
   draft = null;
@@ -304,7 +320,9 @@ function go(to) {
   note = '';
   said = false;
   $('feedbackBox').open = false;
-  show().then(() => scrollTo(0, 0));
+  show(true);
+  scrollTo(0, 0);
+  show();
 }
 addEventListener('popstate', e => {
   if (left) { left = false; return; }
@@ -312,7 +330,9 @@ addEventListener('popstate', e => {
   if (draft) { history.pushState(view, ''); return; }    // an unfinished entry stays until it is saved or discarded
   view = e.state || { name: 'home' };
   note = '';
-  show().then(() => scrollTo(0, 0));
+  show(true);
+  scrollTo(0, 0);
+  show();
 });
 $('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
 $('goMap').onclick = () => go({ name: 'map' });
@@ -367,15 +387,18 @@ async function saying() {
 const say = t => { note = t; $('status').textContent = t; };
 
 let shown = null;                        // the entry whose folds were set
-async function show() {
-  const [entries, trouble, link] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link')]);
-  entries.sort((a, b) => b.at - a.at);
+let have = null;                         // what the phone's storage said last time, so a tap can show its page at once
+async function show(now) {
+  if (!now || !have) {
+    const [entries, trouble, link] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link')]);
+    entries.sort((a, b) => b.at - a.at);
+    have = { entries, trouble, link };
+  }
+  const { entries, trouble, link } = have;
   const ready = link && places.length;
   const at = name => !draft && ready && view.name === name;
   $('home').hidden = !at('home');
-  $('goMap').hidden = !can.includes('map');
   $('placesFold').hidden = !can.includes('work');
-  if (at('home')) FarmMap.small($('goMap'));
   $('back').hidden = !!draft || !ready || view.name === 'home';
   $('unit').hidden = !can.includes('extinguisher');
   $('draft').hidden = !draft || snapping() || placing;
@@ -402,14 +425,17 @@ async function show() {
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
-  $('mapBox').hidden = !at('map') && !placing;
-  document.body.classList.toggle('full', !$('mapBox').hidden);   // the map fills the screen
-  if (at('map')) FarmMap.show();
+  const full = at('map') || placing, front = !full && at('home') && can.includes('map');
+  $('mapBox').hidden = !full && !front;
+  document.body.classList.toggle('full', full);            // the map fills the screen
+  document.body.classList.toggle('front', front);          // the same map, on top of the front page
   $('placeBox').hidden = !at('place');
-  if (at('place')) Places.page(view, entries);
   $('feedbackBox').hidden = !can.includes('feedback') || !(at('home') || at('place'));
-  await saying();
   $('recentBox').hidden = !at('home') && ready || !!draft || !entries.length;
+  if (at('map')) FarmMap.show();                           // now that everything else has made room for it
+  else if (front) FarmMap.front();
+  if (at('place')) Places.page(view, entries);
+  await saying();
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
     const state = { waiting: 'Waiting to send', saved: 'Saved', stuck: `Not saved: ${e.why}` }[e.state];
@@ -426,6 +452,7 @@ async function show() {
 
 async function remove(e, button) {
   if (button.textContent !== 'Delete for good') { button.textContent = 'Delete for good'; return; }
+  button.closest('details').hidden = true;
   if (e.id === lastSaved) lastSaved = null;
   await Store.set('gone', [...(await Store.get('gone') || []), e.id]);  // the server is told as soon as there is signal
   await Store.delEntry(e.id);

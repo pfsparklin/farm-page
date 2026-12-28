@@ -11,6 +11,7 @@ const Places = (() => {
     if (!can.includes('work') || (!now && Date.now() - got < 30000)) return asking;
     return asking ||= Server.call('work').then(async out => {
       delete out.ok;
+      if (marking) return;                                  // it may not know yet what was just marked
       work = out;
       got = Date.now();
       await Store.set('work', work);
@@ -53,21 +54,25 @@ const Places = (() => {
     } }), into];
   }
 
+  let marking = 0;
+  /** Shows it done at once and tells the server meanwhile. Without an answer it goes back, and says so. */
+  async function mark(j) {
+    const was = j.status, done = isOpen(j), find = () => work.jobs.find(x => x.key === j.key) || j;
+    const put = (status, trouble = '') => { Object.assign(find(), { status, trouble }); drawn = ''; return show(); };
+    marking++;
+    put(done ? 'Done' : 'In progress');
+    try { await put((await Server.call('done', { job: j.key, done })).status); }
+    catch (err) { await put(was, err.stop ? err.message : 'Not saved. This needs signal.'); }
+    marking--;
+    await Store.set('work', { ...work, jobs: work.jobs.map(({ trouble, ...x }) => x) });
+  }
+
   function job(j, room) {
     const entry = (j.notes.match(/Farm Log ([\w-]+\d|[0-9a-f]{8})\b/) || [])[1];
-    const says = el('p', { role: 'status', hidden: true });
     return fold('job' + j.key, (room || j.sub === 'General' || !j.sub ? '' : j.sub + ': ') + j.what,
       ...line([j.status, isOpen(j) && j.rank ? j.rank : '', j.due ? 'due ' + j.due : ''].filter(Boolean).join(', ')), ...line(j.notes),
       ...(entry ? photosButton(entry) : []),
-      el('button', { type: 'button', textContent: isOpen(j) ? 'Mark done' : 'Open again', onclick: async e => {
-        e.target.disabled = true;
-        try {
-          j.status = (await Server.call('done', { job: j.key, done: isOpen(j) })).status;
-          await Store.set('work', work);
-          drawn = '';
-          await show();
-        } catch (err) { e.target.disabled = false; says.hidden = false; says.textContent = err.stop ? err.message : 'Not saved. This needs signal.'; }
-      } }), says);
+      el('button', { type: 'button', textContent: isOpen(j) ? 'Mark done' : 'Open again', onclick: () => mark(j) }), ...(j.trouble ? [el('p', { role: 'status', textContent: j.trouble })] : []));
   }
 
   // ---------- the drawing of the rooms ----------

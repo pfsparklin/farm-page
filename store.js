@@ -11,10 +11,10 @@ const Store = (() => {
     r.onsuccess = () => ok(r.result);
     r.onerror = () => { opening = null; no(r.error); };
   });
-  const run = async (store, mode, fn) => {
+  const run = async (store, mode, fn, durability = 'strict') => {
     const db = await open();
     return new Promise((ok, no) => {
-      const t = db.transaction(store, mode, { durability: 'strict' });
+      const t = db.transaction(store, mode, { durability });
       const q = fn(t.objectStore(store));
       t.oncomplete = () => ok(q && q.result);
       t.onabort = t.onerror = () => no(t.error || new Error('Storage failed'));
@@ -22,7 +22,8 @@ const Store = (() => {
   };
   return {
     get: k => run('kv', 'readonly', s => s.get(k)),
-    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k)),
+    // What only this phone has is written all the way down before going on. The rest can be fetched again.
+    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'said', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
     del: k => run('kv', 'readwrite', s => s.delete(k)),
     entries: () => run('entries', 'readonly', s => s.getAll()),
     entry: id => run('entries', 'readonly', s => s.get(id)),

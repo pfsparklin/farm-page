@@ -48,16 +48,8 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .pin.on b { width: 20px; height: 20px; background: #fff; color: #c62828; border: 4px solid #c62828; }
 #map .pin b { background: var(--dot, #c62828); }
 #map .pin.on b { background: #fff; color: var(--dot, #c62828); border-color: var(--dot, #c62828); }
-#filters i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .4em; }
-#filters button { min-height: 2.75rem; padding: .4rem .8rem; }
-#filters button[aria-pressed=false] { opacity: .75; text-decoration: line-through; }
-#filters button[aria-pressed=true]::before { content: none; }
 #map .room { color: var(--mapInk); font-size: calc(11px * var(--big, 1)); line-height: 1.15; font-weight: 600; text-align: center; }
 #map .room span { position: absolute; transform: translate(-50%, -50%); white-space: pre; }
-#map .floors { display: flex; }
-#map .floors button[aria-pressed=true] { background: #1d1b18; color: #fff; }
-#map .floors .turn:first-child { border-radius: .4rem 0 0 .4rem; }
-#map .floors .turn:last-child { border-radius: 0 .4rem .4rem 0; }
 #map .turn { min-height: 44px; padding: .4rem .8rem; background: #fff; color: #111; border: 0; border-radius: .4rem; font-size: calc(15px * var(--big, 1)); white-space: nowrap; font-weight: 600; box-shadow: 0 1px 4px #0006; width: auto; }
 #map .name { white-space: nowrap; font-size: calc(12px * var(--big, 1)); font-weight: 600; line-height: 1.2; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
 #map .name span { display: inline-block; transform: translate(-50%, -50%); padding: 8px 5px; }
@@ -93,17 +85,6 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 
 /* ---------- the simple page: a picture, one button, then folded lines ---------- */
 main { gap: .75rem; }
-.picture { display: block; position: relative; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--grass); margin: calc(-1 * max(1rem, env(safe-area-inset-top))) -1rem 0; flex: 0 1 auto; width: calc(100% + 2rem); min-height: 32vh; }
-.picture svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.picture polygon, .picture polyline { stroke-linejoin: round; stroke-linecap: round; fill: none; }
-.picture .Paddock { fill: var(--field); stroke: var(--edge); stroke-width: 1; }
-.picture .Garden { fill: var(--garden); stroke: var(--edge); stroke-width: 1; }
-.picture .Water { fill: var(--water); stroke: var(--shore); stroke-width: 1.2; }
-.picture .Arena, .picture .Lot { fill: var(--lot); }
-.picture .Trail { stroke: var(--edge); stroke-width: 1.4; stroke-dasharray: 4 4; }
-.picture .Road { stroke: var(--road); stroke-width: 5; }
-.picture .Building { fill: var(--roof); stroke: var(--roofEdge); stroke-width: 1.4; }
-.picture span { position: absolute; left: 0; bottom: 0; background: var(--bg); color: var(--ink); font: 1.35rem/1 var(--head); padding: .55rem 1rem .35rem; border-radius: 0 .5rem 0 0; }
 h1 { font: 400 2rem/1.1 var(--head); margin: 0; }
 details, .line { border: 0; border-radius: 0; border-bottom: 2px solid var(--rule); }
 summary, .line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; min-height: 3.5rem; padding: .5rem .25rem; list-style: none; font: 1.35rem/1.15 var(--head); }
@@ -138,20 +119,19 @@ label { font: 1.35rem/1.15 var(--head); padding: .5rem .25rem 0; }
 #recentBox { margin-top: -.75rem; }
 /* The map fills the screen: one row of buttons, the map, and below it what was tapped. */
 .full { height: 100dvh; overflow: hidden; }
-.full main { max-width: none; height: 100dvh; padding: 0 0 env(safe-area-inset-bottom); gap: 0; grid-template: "back filters" auto "status status" auto "map map" minmax(0, 1fr) "says says" auto "pin pin" auto / auto minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+.full main { max-width: none; height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); gap: 0; position: relative; grid-template: "status" auto "map" minmax(0, 1fr) / minmax(0, 1fr); }
 .full #mapBox { display: contents; }
-.full #back { grid-area: back; min-width: 0; margin: 8px 0 8px 8px; }
-.full #filters { grid-area: filters; flex-wrap: nowrap; overflow-x: auto; padding: 8px; scrollbar-width: none; }
-.full #back, .full #filters button { min-height: 44px; padding: 4px 12px; font-size: calc(16px * var(--big, 1)); white-space: nowrap; flex: none; }
+.full #back { position: absolute; z-index: 1001; left: 10px; top: calc(10px + env(safe-area-inset-top)); width: 48px; height: 48px; padding: 0; background: #fff; border-radius: .4rem; box-shadow: 0 1px 4px #0006; font-size: 0; }
+.full #back::before { content: ""; display: block; width: 14px; height: 14px; margin-left: 20px; border: solid #111; border-width: 0 0 3px 3px; transform: rotate(45deg); }
 .full #status { grid-area: status; padding: 0 12px 8px; }
 .full #map { grid-area: map; height: auto; border-radius: 0; }
-.full #mapSays { grid-area: says; padding: 8px 12px; }
-.full #pin { grid-area: pin; max-height: 45dvh; overflow-y: auto; padding: 12px; display: flex; flex-wrap: wrap; }
+.full #mapSays { position: absolute; z-index: 1000; left: 68px; right: 68px; top: calc(10px + env(safe-area-inset-top)); width: fit-content; margin: 0 auto; padding: 8px 12px; background: var(--box); border-radius: .4rem; box-shadow: 0 1px 4px #0006; pointer-events: none; }
+.full #pin { grid-area: map; align-self: end; z-index: 1001; background: var(--bg); box-shadow: 0 -2px 8px #0004; max-height: 45dvh; overflow-y: auto; padding: 12px; display: flex; flex-wrap: wrap; }
 .full #pin.card { max-height: 75dvh; }
 .full #pin:empty { display: none; }
 .full #pin > * { flex: 1 1 auto; }
 .full #pin > h2, .full #pin > p, .full #pin > .photos, .full #pin > .main { flex-basis: 100%; }
-summary, .line, h1, label, .picture span { font-weight: 700; }
+summary, .line, h1, label { font-weight: 700; }
 .main { border-radius: .5rem; }
 #words { background: var(--box); border-radius: .4rem; }
 #sendWords { width: 100%; }
@@ -160,3 +140,37 @@ summary, .line, h1, label, .picture span { font-weight: 700; }
 #map .north { display: flex; align-items: center; gap: .35rem; }
 #map .north i { width: 0; height: 0; border: solid transparent; border-width: 0 6px 16px; border-bottom-color: #b3261e; }
 .pin { touch-action: none; -webkit-touch-callout: none; user-select: none; }
+.full { overscroll-behavior: none; }
+.full main { overflow: hidden; }
+.full #pin:not(.fixed)::before { content: ""; flex: 0 0 100%; height: 5px; margin: -4px 0 2px; background: linear-gradient(var(--soft), var(--soft)) center / 3rem 5px no-repeat; }
+/* The one button on the map, and the views it opens. */
+#map .menu { display: flex; align-items: center; gap: .5rem; min-width: 48px; min-height: 48px; justify-content: center; }
+#map .menu i { width: 20px; height: 14px; border: solid #111; border-width: 3px 0; background: linear-gradient(#111, #111) center / 100% 3px no-repeat; }
+#map .menu span:empty { display: none; }
+#views { position: absolute; z-index: 1001; right: 10px; top: calc(66px + env(safe-area-inset-top)); display: block; min-width: 13rem; max-width: calc(100vw - 20px); max-height: calc(100dvh - 90px); overflow-y: auto; background: var(--box); color: var(--ink); border-radius: .4rem; box-shadow: 0 2px 10px #0008; }
+#views button { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 3rem; padding: .3rem 1rem; border: 0; border-radius: 0; background: none; text-align: left; }
+#views button[aria-pressed=true] { font-weight: 700; }
+#views button[aria-pressed=true]::after { content: "✓"; margin-left: auto; }
+#floors:not(:empty), #filters { border-bottom: 1px solid var(--rule); }
+#filters i { width: .8em; height: .8em; border-radius: 50%; flex: none; }
+@media (pointer: coarse) { .leaflet-control-zoom { display: none; } }   /* fingers pinch */
+@media (pointer: fine) { .full .leaflet-top.leaflet-left { top: 60px; } }
+/* Things on the map come and go softly. */
+#map .pin, #map .name, #map .room { transition: opacity .18s; }
+#map .off { opacity: 0; pointer-events: none; }
+#map .off * { pointer-events: none; }
+#map .asleep path { pointer-events: none; }
+#map .n2 i { font-style: normal; display: inline-block; white-space: pre; max-width: 0; opacity: 0; overflow: hidden; vertical-align: bottom; transition: max-width .18s, opacity .18s; }
+#map .n2.whole i { max-width: 6em; opacity: 1; }
+#map .held b { width: 26px; height: 26px; }
+/* Every button answers the finger at once. */
+button, summary, select, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active, summary:active, a.open:active { opacity: .55; }
+.plan g:active rect { fill: var(--grass); }
+/* The front page: the live map on top, then the buttons. */
+.front #mapBox { order: -1; display: block; position: relative; margin: calc(-1 * max(1rem, env(safe-area-inset-top))) -1rem 0; }
+.front #map { height: 40dvh; min-height: 15rem; border-radius: 0; }
+.front #pin, .front #views, .front .leaflet-control-container { display: none; }
+.front #mapSays { padding: .5rem 1rem 0; }
+#goMap { display: none; }
+.front #goMap { display: block; position: absolute; left: 0; top: max(40dvh, 15rem); transform: translateY(-100%); z-index: 1; min-height: 0; padding: .55rem 1rem .35rem; border: 0; border-radius: 0 .5rem 0 0; background: var(--bg); font: 700 1.35rem/1 var(--head); }

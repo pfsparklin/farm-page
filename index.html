@@ -18,7 +18,6 @@
 <body>
 <main>
   <section id="home">
-    <button id="goMap" class="picture" aria-label="Map" hidden><span>Map</span></button>
     <button id="take" class="main">Take photo</button>
     <button id="unit" class="line" hidden>Extinguisher</button>
     <details id="placesFold" hidden><summary id="goList">Places</summary><div id="listBox"></div></details>
@@ -60,8 +59,13 @@
   <p id="status" role="status"></p>
 
   <section id="mapBox" hidden>
-    <div id="filters" class="choices" role="group" aria-label="Show on the map"></div>
+    <div id="views" hidden>
+      <div id="floors" role="group" aria-label="Floor"></div>
+      <div id="filters" role="group" aria-label="Show on the map"></div>
+      <button id="satellite" type="button" aria-pressed="false">Satellite</button>
+    </div>
     <div id="map" aria-label="Map of the farm"></div>
+    <button id="goMap" type="button">Map</button>
     <p id="mapSays" role="status"></p>
     <div id="pin"></div>
   </section>
