@@ -5,91 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121816" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-title" content="Farm">
-<title>Farm</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="leaflet.css">
-<link rel="stylesheet" href="style.css">
+<title>Fieldbook has moved</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0 auto; max-width: 30rem; padding: 2rem 1.25rem; font: 1rem/1.4 system-ui, sans-serif; }
+a { display: block; padding: .8rem 1rem; border-radius: .4rem; background: #2c7a3f; color: #fff; font-weight: 700; text-align: center; text-decoration: none; }
+[hidden] { display: none; }
+</style>
 </head>
 <body>
-<main>
-  <section id="home">
-    <button id="take" class="main">Take photo</button>
-    <button id="unit" class="line" hidden>Extinguisher</button>
-    <details id="placesFold" hidden><summary id="goList">Places</summary><div id="listBox"></div></details>
-  </section>
-
-  <button id="back" class="quiet" hidden>Back</button>
-
-  <section id="snapBox" hidden>
-    <p id="snapCount"></p>
-    <h1 id="snapTitle" aria-live="polite"></h1>
-    <video id="film" playsinline muted hidden></video>
-    <button id="snap" class="main">Take photo</button>
-    <div class="pair"><button id="skip" class="quiet">Skip</button><button id="cancel" class="quiet">Cancel</button></div>
-  </section>
-
-  <section id="draft" hidden>
-    <div id="shots"></div>
-    <details id="whereFold" name="entry">
-      <summary id="whereLabel"><span>Where</span><b id="whereNow"></b></summary>
-      <button id="tapSpot" type="button" hidden></button>
-      <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
-      <select id="allPlaces" aria-label="All places"></select>
-    </details>
-    <details id="roomBox" name="entry" hidden>
-      <summary id="roomLabel"><span>Room</span><b id="roomNow"></b></summary>
-      <div id="room" class="choices" role="group" aria-labelledby="roomLabel"></div>
-      <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
-    </details>
-    <details id="kindBox" name="entry">
-      <summary id="kindLabel"><span>Kind</span><b id="kindNow"></b></summary>
-      <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
-    </details>
-    <label for="note" id="noteLabel">Notes</label>
-    <textarea id="note" rows="3" maxlength="5000"></textarea>
-    <button id="save" class="main">Save</button>
-    <button id="discard" class="quiet">Discard</button>
-  </section>
-
-  <p id="status" role="status"></p>
-  <button id="undo" class="quiet" type="button" hidden>Bring back the discarded photos</button>
-
-  <section id="mapBox" hidden>
-    <div id="views" hidden>
-      <div id="floors" role="group" aria-label="Floor"></div>
-      <div id="filters" role="group" aria-label="Show on the map"></div>
-      <button id="satellite" type="button" aria-pressed="false">Satellite</button>
-    </div>
-    <div id="map" aria-label="Map of the farm"></div>
-    <button id="goMap" type="button">Map</button>
-    <p id="mapSays" role="status"></p>
-    <div id="pin"></div>
-  </section>
-
-  <section id="placeBox" hidden></section>
-
-  <details id="recentBox" hidden>
-    <summary>Recent</summary>
-    <div id="recent"></div>
-  </details>
-
-  <details id="feedbackBox" hidden>
-    <summary>Feedback</summary>
-    <textarea id="words" rows="3" maxlength="5000" aria-label="Feedback"></textarea>
-    <button id="sendWords" type="button">Send</button>
-  </details>
-  <p id="wordsSay" role="status"></p>
-  <p id="version" hidden>Version Dec 28, 1:32 PM</p>
-</main>
-<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<h1>Fieldbook has moved</h1>
+<p id="says">One moment.</p>
+<a id="to" href="https://madison-fieldbook.web.app/" hidden>Open Fieldbook</a>
 <script src="store.js"></script>
-<script src="app.js"></script>
-<script src="map.js"></script>
-<script src="places.js"></script>
+<script>
+// What was still on this phone is sent first. Then the button takes this phone's connection along.
+const NEW = 'https://madison-fieldbook.web.app/', says = t => { document.getElementById('says').textContent = t; };
+async function look() {
+  await Sender.run().catch(() => {});
+  const left = (await Store.entries()).filter(e => e.state === 'waiting').length, draft = await Store.get('draft'), link = await Store.get('link');
+  if (draft?.photos?.length && link?.connected && !left) {   // an unfinished report is kept as it is, and sent
+    await Store.putEntry({ rooms: [], also: [], ...draft, place: draft.place || 'WHOLE-FARM', room: '', note: [draft.note, ...(draft.rooms || [])].filter(Boolean).join('. '), state: 'waiting' });
+    await Store.del('draft');
+    return look();
+  }
+  if (left && link?.connected) { says('Sending what is still on this phone. Keep this page open.'); return setTimeout(look, 5000); }
+  says('Open it at its new address, then add that one to your Home Screen and remove this one.');
+  const to = document.getElementById('to');
+  if (link?.connected) to.href = `${NEW}#s=${link.server}&k=${link.key}`;
+  to.hidden = false;
+}
+look();
+navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+</script>
 </body>
 </html>

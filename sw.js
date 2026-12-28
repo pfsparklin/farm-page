@@ -1,28 +1,7 @@
-// Lets the page open with no signal, and finishes sending after the page is closed.
-importScripts('store.js');
-const CACHE = 'farm-4b6689bf7d';   // publish.sh fills this in, so every release is taken as a whole
-const FILES = ['./', 'app.js', 'map.js', 'places.js', 'store.js', 'style.css', 'leaflet.js', 'leaflet-rotate.js', 'leaflet.css', 'manifest.json', 'icon-192.png', 'icon-512.png'];
-
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
-  self.skipWaiting();
-});
+// The page has moved. This clears what the old one kept for opening without signal, and shows the note about the new address.
+self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+  for (const k of await caches.keys()) await caches.delete(k);
   await self.clients.claim();
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
 })()));
-
-// Opens from the phone at once. A new version downloads in the background; app.js shows it when nobody is in the middle of something.
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true })).then(have => have || fetch(e.request)));
-});
-
-self.addEventListener('sync', e => {
-  if (e.tag !== 'send') return;
-  e.waitUntil(Sender.run().then(async left => {
-    for (const c of await self.clients.matchAll()) c.postMessage('changed');
-    if (left) throw new Error('Still waiting');   // tells the phone to try again later
-  }));
-});
