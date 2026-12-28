@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-const KINDS = ['Photo', 'Problem', 'Work done', 'Extinguisher'];
+const KINDS = ['Photo', 'Problem', 'Work done'];
+const STEPS = ['Place in room', 'Close up of tank', 'Close up of label'];   // the photos of an extinguisher
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
@@ -24,7 +25,7 @@ function findSpot() {
   if (watching !== null || !navigator.geolocation) return;
   watching = navigator.geolocation.watchPosition(p => {
     spot = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
-    if (draft && !draft.place && !$('draft').hidden) showPlaces();
+    if (draft && !draft.place && !$('draft').hidden) { if (draft.guided) draft.place = guessPlace(); showPlaces(); }
   }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
 }
 function stopSpot() {
@@ -48,22 +49,109 @@ async function shrink(file) {
   throw new Error('That file is not a photo this page can read.');
 }
 
+const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: now.getTime(), date: day(now), place: null, kind: 'Photo', note: '', photos: [], ...more }; };
+async function addPhoto(file) {
+  const now = new Date();
+  const photo = { blob: await shrink(file), taken: `${day(now)} ${clock(now)}` };
+  draft ||= fresh();
+  if (draft.guided) {
+    photo.step = draft.step;
+    draft.photos = [...draft.photos.filter(p => p.step !== photo.step), photo].sort((a, b) => a.step - b.step);
+    nextStep();
+  } else draft.photos.push(photo);
+  await keepDraft();            // on the phone before anything else can go wrong
+  note = '';
+  findSpot();
+  await show();
+}
 $('take').onclick = $('more').onclick = () => $('camera').click();
 $('camera').onchange = async () => {
   const file = $('camera').files[0];
   $('camera').value = '';
-  if (!file) return;
-  const now = new Date();
-  try {
-    const blob = await shrink(file);
-    draft ||= { id: hex(4), at: now.getTime(), date: day(now), place: null, kind: 'Photo', note: '', photos: [] };
-    draft.photos.push({ blob, taken: `${day(now)} ${clock(now)}` });
-    await keepDraft();            // on the phone before anything else can go wrong
-    note = '';
-    findSpot();
-    show();
-  } catch (err) { say(err.message); }
+  if (file) await addPhoto(file).catch(err => say(err.message));
 };
+
+// ---------- an extinguisher: three photos in a row, with the camera inside the page ----------
+let film = null, filming = null;       // the camera while it is on; the promise while it starts
+const snapping = () => !!draft?.guided && draft.step !== null;
+
+$('unit').onclick = async () => {
+  draft = fresh({ kind: 'Extinguisher', guided: true, step: 0, seen: 0 });
+  findSpot();
+  await show();
+};
+function nextStep() {                  // after a retake, go straight back to the three photos
+  draft.seen = Math.max(draft.seen, draft.step + 1);
+  draft.step = draft.seen < STEPS.length ? draft.seen : null;
+  if (draft.step === null && !draft.place) draft.place = guessPlace();
+  scrollTo(0, 0);
+}
+/** The building we are in, or null when two are about equally close. Going round one building, it stays with that one. */
+function guessPlace() {
+  const here = freshSpot();
+  if (!here || here.acc > GOOD_FIX) return null;
+  const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
+  const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
+  const same = last && Date.now() - last.at < 3600000 && near.find(n => n.id === last.place);
+  if (same && same.m < 80 && same.m - near[0].m < 25) return same.id;
+  return near[0]?.m < 80 && !(near[1]?.m - near[0].m < 20) ? near[0].id : null;
+}
+function openCamera() {
+  if (film || !navigator.mediaDevices?.getUserMedia) return Promise.resolve();
+  return filming ||= navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } })
+    .then(async s => {
+      if (!snapping() || document.hidden) return s.getTracks().forEach(t => t.stop());
+      film = s;
+      s.getVideoTracks()[0].onended = () => { closeCamera(); };
+      $('film').srcObject = s;
+      await $('film').play().catch(() => {});
+    }).catch(() => {})                 // not allowed or busy: the button opens the phone's own camera
+    .finally(() => { filming = null; $('film').hidden = !film; });
+}
+function closeCamera() {
+  film?.getTracks().forEach(t => t.stop());
+  film = null;
+  $('film').srcObject = null;
+  $('film').hidden = true;
+}
+async function snap() {
+  const track = film.getVideoTracks()[0], v = $('film');
+  try {                                // a real photo is sharper than a picture from the film
+    const shot = new ImageCapture(track).takePhoto();
+    const blob = await Promise.race([shot, new Promise((_, no) => setTimeout(no, 5000))]);
+    if (blob?.size) return blob;
+  } catch {}
+  const c = el('canvas', { width: v.videoWidth, height: v.videoHeight });
+  c.getContext('2d').drawImage(v, 0, 0);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The photo did not work. Try again.')), 'image/jpeg', .92));
+}
+$('snap').onclick = async () => {
+  if (busy) return;
+  await filming;
+  if (!film) return $('camera').click();
+  busy = true;
+  $('snap').disabled = true;
+  try { await addPhoto(await snap()); } catch (err) { say(err.message); }
+  finally { busy = false; $('snap').disabled = false; }
+};
+$('skip').onclick = async () => {
+  nextStep();
+  if (draft.step === null && !draft.photos.length) return drop();
+  await keepDraft();
+  await show();
+};
+$('cancel').onclick = async () => {      // stops a retake; before that, one more tap throws the photos away
+  if (draft.seen >= STEPS.length) { draft.step = null; return show(); }
+  if (!draft.photos.length || $('cancel').textContent === 'Discard for good') return drop();
+  $('cancel').textContent = 'Discard for good';
+};
+async function showSnap() {
+  $('cancel').textContent = 'Cancel';
+  $('snapTitle').textContent = STEPS[draft.step];
+  $('snapCount').textContent = `Photo ${draft.step + 1} of ${STEPS.length}`;
+  $('skip').hidden = !!draft.photos.find(p => p.step === draft.step);
+  await openCamera();
+}
 const keepDraft = () => Store.set('draft', draft);
 
 // ---------- filling it in ----------
@@ -73,7 +161,7 @@ function showPlaces() {
   const order = here
     ? places.filter(p => p.lat !== null).map(p => [metres(here, p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])
     : [...used.map(id => places.find(p => p.id === id)).filter(Boolean), ...places.filter(p => !used.includes(p.id))];
-  const top = order.slice(0, NEAR);
+  const top = order.filter(p => !draft.guided || !here || p.type === 'Building').slice(0, draft.guided ? 4 : NEAR);
   const chosen = places.find(p => p.id === draft.place);
   if (chosen && !top.includes(chosen)) top.unshift(chosen);
   $('where').replaceChildren(...top.map(p => el('button', { type: 'button', textContent: p.name, ariaPressed: String(p.id === draft.place), onclick: () => pick(p.id) })));
@@ -90,15 +178,17 @@ $('allPlaces').onchange = e => { if (e.target.value) pick(e.target.value); };
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
 
 function showKinds() {
-  $('noteLabel').textContent = draft.kind === 'Extinguisher' ? 'Exact spot' : 'Notes';
-  $('kind').replaceChildren(...KINDS.filter(k => k !== 'Extinguisher' || can.includes('extinguisher')).map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
+  $('kindBox').hidden = !!draft.guided;
+  $('kind').replaceChildren(...KINDS.map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
     onclick: () => { draft.kind = k; keepDraft(); showKinds(); } })));
 }
 function showShots() {
+  $('more').hidden = !!draft.guided;
+  $('shots').className = draft.guided ? 'three' : '';
   document.querySelectorAll('#shots img').forEach(i => URL.revokeObjectURL(i.src));
   $('shots').replaceChildren(...draft.photos.map((p, i) => el('figure', {},
-    el('img', { src: URL.createObjectURL(p.blob), alt: `Photo ${i + 1}` }),
-    ...(draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))));
+    el('img', { src: URL.createObjectURL(p.blob), alt: draft.guided ? STEPS[p.step] : `Photo ${i + 1}` }),
+    ...(draft.guided ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))));
 }
 
 $('save').onclick = async () => {
@@ -108,6 +198,7 @@ $('save').onclick = async () => {
   try {
     const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
     const e = { ...draft, note: draft.note.trim(), lat: ok ? here.lat : null, lng: ok ? here.lng : null, state: 'waiting' };
+    if (e.guided) localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
     await Store.putEntry(e);
     await Store.del('draft');
     localStorage.setItem('used', JSON.stringify([e.place, ...JSON.parse(localStorage.getItem('used') || '[]').filter(x => x !== e.place)].slice(0, NEAR)));
@@ -120,14 +211,14 @@ $('save').onclick = async () => {
   } catch { say('The phone could not keep this entry. It may be out of space. Nothing was lost: try Save again.'); }
   finally { busy = false; }
 };
-$('discard').onclick = async () => {
-  if ($('discard').textContent !== 'Discard for good') { $('discard').textContent = 'Discard for good'; return; }
+async function drop() {
   draft = null;
   await Store.del('draft');
   stopSpot();
   note = '';
-  show();
-};
+  await show();
+}
+$('discard').onclick = () => { if ($('discard').textContent !== 'Discard for good') $('discard').textContent = 'Discard for good'; else drop(); };
 
 // ---------- sending ----------
 const refresh = () => draft ? null : show();   // never redraw under somebody filling in an entry
@@ -140,7 +231,11 @@ async function send() {
 }
 setInterval(async () => { if (!document.hidden && await unfinished()) send(); }, 20000);
 addEventListener('online', send);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { begin(); send(); } else if (!draft && !$('mapBox').open) stopSpot(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { begin(); send(); if (snapping()) openCamera(); return; }
+  closeCamera();
+  if (!draft && !$('mapBox').open) stopSpot();
+});
 navigator.serviceWorker?.addEventListener('message', refresh);
 const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length;
 
@@ -152,8 +247,14 @@ async function show() {
   entries.sort((a, b) => b.at - a.at);
   const ready = link && places.length;
   $('home').hidden = !!draft || !ready;
-  $('draft').hidden = !draft;
-  if (draft) {
+  $('unit').hidden = !can.includes('extinguisher');
+  $('draft').hidden = !draft || snapping();
+  $('snapBox').hidden = !snapping();
+  if (!snapping()) closeCamera();
+  if (snapping()) {
+    $('status').textContent = note;
+    showSnap();
+  } else if (draft) {
     showShots(); showPlaces(); showKinds();
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('discard').textContent = 'Discard';
@@ -216,7 +317,6 @@ const begin = () => beginning ||= (async () => {
     const out = await Server.call(link.connected ? 'places' : 'connect', {}, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
-    if (draft) showKinds();   // a photo taken before the answer came still gets every button
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
     if (err.code === 'closed') note = 'This setup link has closed. Ask for a new one.';

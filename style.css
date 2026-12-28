@@ -9,6 +9,7 @@ button, select, textarea, summary, .open { font: inherit; color: inherit; backgr
 button, summary, select { cursor: pointer; }
 button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .main { background: var(--go); color: var(--goInk); border-color: var(--go); font-weight: 700; font-size: 1.35rem; min-height: 4.5rem; }
+#home .second { min-height: 5.5rem; font-size: 1.5rem; font-weight: 700; }
 #home .main { min-height: 9rem; font-size: 1.75rem; }
 .quiet { background: none; color: var(--soft); }
 textarea, select { width: 100%; }
@@ -38,3 +39,11 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .name { white-space: nowrap; pointer-events: none; font-size: .85rem; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
 #map .name span { display: inline-block; transform: translate(-50%, 1.1rem); }
 #map a { min-height: 0; color: #111; }
+#snapBox h1, #snapBox p { margin: 0; }
+#snapBox h1 { font-size: 1.75rem; line-height: 1.2; }
+#snapBox p { color: var(--soft); }
+#film { width: 100%; height: min(58vh, 38rem); object-fit: cover; border-radius: .75rem; background: #000; }
+.pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; }
+#shots.three { grid-template-columns: repeat(3, 1fr); }
+#shots.three button { padding: .6rem 0; font-size: min(1.125rem, 4.4vw); }
+#kindBox { display: grid; gap: .75rem; }

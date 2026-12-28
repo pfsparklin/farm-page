@@ -152,7 +152,7 @@ const FarmMap = (() => {
       if (!open) $('pin').replaceChildren();
       if (open && !still) show(null);
       else { open = still || null; draw(); }
-      if (!things.length) say('No pins yet. Take a photo and choose Extinguisher.');
+      if (!things.length) say('No pins yet. Tap Extinguisher to add one.');
       else if (/^No (pins|signal)/.test($('mapSays').textContent)) say('');
     } catch { if (!$('mapSays').textContent) say('No signal. These are the last pins this phone got.'); }
   }

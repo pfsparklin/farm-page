@@ -17,6 +17,15 @@
 <main>
   <section id="home">
     <button id="take" class="main">Take photo</button>
+    <button id="unit" class="second" hidden>Extinguisher</button>
+  </section>
+
+  <section id="snapBox" hidden>
+    <p id="snapCount"></p>
+    <h1 id="snapTitle" aria-live="polite"></h1>
+    <video id="film" playsinline muted hidden></video>
+    <button id="snap" class="main">Take photo</button>
+    <div class="pair"><button id="skip" class="quiet">Skip</button><button id="cancel" class="quiet">Cancel</button></div>
   </section>
 
   <section id="draft" hidden>
@@ -25,8 +34,10 @@
     <h2 id="whereLabel">Where</h2>
     <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
     <select id="allPlaces" aria-label="All places"></select>
-    <h2 id="kindLabel">Kind</h2>
-    <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
+    <div id="kindBox">
+      <h2 id="kindLabel">Kind</h2>
+      <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
+    </div>
     <label for="note" id="noteLabel">Notes</label>
     <textarea id="note" rows="3" maxlength="5000"></textarea>
     <button id="save" class="main">Save</button>
