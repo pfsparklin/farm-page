@@ -25,6 +25,7 @@ textarea { resize: vertical; }
 #shots img { width: 100%; height: 11rem; object-fit: cover; border-radius: .75rem; background: var(--box); }
 #status { margin: 0; white-space: pre-line; }
 #status:empty { display: none; }
+#version { margin: 0; font-size: .8rem; opacity: .7; text-align: center; }
 summary { list-style-position: inside; }
 #recent { display: grid; gap: .5rem; padding-top: .5rem; }
 #recent details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }

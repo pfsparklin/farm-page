@@ -156,13 +156,11 @@ $('skip').onclick = async () => {
   await keepDraft();
   await show();
 };
-$('cancel').onclick = async () => {      // stops a retake; before that, one more tap throws the photos away
+$('cancel').onclick = async () => {      // stops a retake; before that, it throws the photos away
   if (draft.seen >= STEPS.length) { draft.step = null; return show(); }
-  if (!draft.photos.length || $('cancel').textContent === 'Discard for good') return drop();
-  $('cancel').textContent = 'Discard for good';
+  if (!busy) drop();
 };
 async function showSnap() {
-  $('cancel').textContent = 'Cancel';
   $('snapTitle').textContent = STEPS[draft.step];
   $('snapCount').textContent = `Photo ${draft.step + 1} of ${STEPS.length}`;
   $('skip').hidden = !!draft.photos.find(p => p.step === draft.step);
@@ -291,14 +289,25 @@ $('save').onclick = async () => {
   } catch { say('The phone could not keep this entry. It may be out of space. Nothing was lost: try Save again.'); }
   finally { busy = false; $('save').textContent = 'Save'; }
 };
+/** Throws the open entry away. Its photos stay on the phone for a while, so one tap brings them back. */
 async function drop() {
+  if (draft?.photos.length) await Store.set('dropped', { draft, at: Date.now() });
   draft = null;
   await Store.del('draft');
   stopSpot();
   note = '';
   await show();
 }
-$('discard').onclick = () => { if ($('discard').textContent !== 'Discard for good') $('discard').textContent = 'Discard for good'; else drop(); };
+$('discard').onclick = () => { if (!busy) drop(); };
+$('undo').onclick = async () => {
+  const old = await Store.get('dropped');
+  if (!old || draft) return;
+  draft = old.draft;
+  await keepDraft();
+  await Store.del('dropped');
+  findSpot();
+  await show();
+};
 
 // ---------- sending ----------
 const refresh = () => draft ? null : show();   // never redraw under somebody filling in an entry
@@ -339,18 +348,22 @@ $('goMap').onclick = () => go({ name: 'map' });
 $('placesFold').ontoggle = () => { if ($('placesFold').open) Places.list(); };
 
 // ---------- staying up to date ----------
-// A new version shows by itself, but only before the first tap: never under a finger, an open entry or a photo on its way.
-let newest = null, arrived = false, touched = false, picking = false;
-const renew = () => { if (arrived && !touched && !picking && !draft && !snapping()) location.reload(); };
-for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { touched = true; }, true);
-$('camera').addEventListener('click', () => { picking = touched = true; });
+// A new version shows by itself: on opening or coming back, and else as soon as the front page has been left alone for a moment.
+// Never under a finger, an open entry, or a photo on its way.
+let newest = null, arrived = false, touched = 0, picking = false;
+const resting = () => view.name === 'home' && Date.now() - touched > 3000 && !document.querySelector('main details[open]');
+const renew = () => { if (arrived && !picking && !draft && !busy && !document.hidden && (!touched || resting())) { arrived = false; location.reload(); } };
+for (const kind of ['pointerdown', 'pointermove', 'keydown']) addEventListener(kind, () => { touched = Date.now(); }, true);
+setInterval(renew, 1000);
+setInterval(() => { if (!document.hidden) newest?.update().catch(() => {}); }, 120000);
+$('camera').addEventListener('click', () => { picking = true; touched = Date.now(); });
 for (const kind of ['change', 'cancel']) $('camera').addEventListener(kind, () => { picking = false; });
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { arrived = true; renew(); });
 setInterval(() => { if (!document.hidden) begin(); }, 300000);   // left open: the newest jobs every five minutes
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
-    if (!picking) touched = false;                       // coming back from the phone's own camera is not a fresh start
+    if (!picking) touched = 0;                           // coming back from the phone's own camera is not a fresh start
     newest?.update().catch(() => {});
     renew(); begin(); send();
     if (snapping()) openCamera();
@@ -390,17 +403,19 @@ let shown = null;                        // the entry whose folds were set
 let have = null;                         // what the phone's storage said last time, so a tap can show its page at once
 async function show(now) {
   if (!now || !have) {
-    const [entries, trouble, link] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link')]);
+    const [entries, trouble, link, dropped] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link'), Store.get('dropped')]);
     entries.sort((a, b) => b.at - a.at);
-    have = { entries, trouble, link };
+    have = { entries, trouble, link, dropped };
   }
-  const { entries, trouble, link } = have;
+  const { entries, trouble, link, dropped } = have;
   const ready = link && places.length;
   const at = name => !draft && ready && view.name === name;
   $('home').hidden = !at('home');
   $('placesFold').hidden = !can.includes('work');
   $('back').hidden = !!draft || !ready || view.name === 'home';
+  $('version').hidden = !at('home');
   $('unit').hidden = !can.includes('extinguisher');
+  $('undo').hidden = !(at('home') && dropped && Date.now() - dropped.at < 600000);
   $('draft').hidden = !draft || snapping() || placing;
   $('snapBox').hidden = !snapping();
   if (!snapping()) closeCamera();
@@ -411,7 +426,6 @@ async function show(now) {
     showShots(); showPlaces(); showKinds();
     if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place; $('roomBox').open = $('kindBox').open = false; }
     if ($('note').value !== draft.note) $('note').value = draft.note;
-    $('discard').textContent = 'Discard';
     $('status').textContent = note;
   } else {
     const waiting = entries.filter(e => e.state === 'waiting').length;
