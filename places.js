@@ -109,12 +109,13 @@ const Places = (() => {
 
     const jobs = jobsAt(p, room).sort((a, b) => rank(a) - rank(b)), open = jobs.filter(isOpen), done = jobs.filter(j => !isOpen(j));
     const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
-    const log = work.log.filter(l => l.place === id && (!room || l.note.startsWith(room + ': '))).slice(-30).reverse();
+    const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
+    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(/^Extinguisher: /, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.area === p.area && (room ? t.sub === room : whole(p)));
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
       el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
-      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => { aim = { place: id, room: room || '' }; $('camera').click(); } }),
+      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => { aim = { place: id, rooms: room ? [room] : [] }; $('camera').click(); } }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
       ...floors.flatMap((f, i) => i === 0 ? [...(floors.length > 1 ? [el('h2', { textContent: f })] : []), ...plan(id, f)] : [fold('floor' + f, f, ...plan(id, f))]),
       ...(names.length ? [fold('rooms', p.type === 'Building' ? 'All rooms' : 'All parts', el('div', { className: 'choices' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))))] : []),

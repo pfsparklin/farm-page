@@ -49,11 +49,12 @@ async function shrink(file) {
   throw new Error('That file is not a photo this page can read.');
 }
 
-const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: now.getTime(), date: day(now), place: null, kind: 'Photo', note: '', photos: [], ...more }; };
+const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: now.getTime(), date: day(now), place: null, also: [], rooms: [], kind: 'Photo', note: '', photos: [], ...more }; };
+const start = more => { reopened = ''; typing = false; $('other').value = ''; return fresh(more); };
 async function addPhoto(file) {
   const now = new Date();
   const photo = { blob: await shrink(file), taken: `${day(now)} ${clock(now)}` };
-  draft ||= fresh(aim ? { ...aim, kind: 'Problem' } : {});
+  draft ||= start(aim ? { ...aim, kind: 'Problem' } : {});
   aim = null;
   if (draft.guided) {
     photo.step = draft.step;
@@ -78,7 +79,7 @@ let film = null, filming = null;       // the camera while it is on; the promise
 const snapping = () => !!draft?.guided && draft.step !== null;
 
 $('unit').onclick = async () => {
-  draft = fresh({ kind: 'Extinguisher', guided: true, step: 0, seen: 0 });
+  draft = start({ kind: 'Extinguisher', guided: true, step: 0, seen: 0 });
   findSpot();
   await show();
 };
@@ -157,32 +158,64 @@ async function showSnap() {
 const keepDraft = () => Store.set('draft', draft);
 
 // ---------- filling it in ----------
+// Places and rooms work the same: tap one and the others go away. Change brings them back, Add another keeps both.
+let reopened = '', typing = false;       // the list that Change or Add another opened again; "Something else" is open
+const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
+
+/** Shows the picked ones, or all of them while there is still something to pick. Returns whether the list is open. */
+function choices(name, all, picked, set) {
+  const open = !picked.length || reopened === name;
+  const put = list => { reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); if (note === 'Pick a place.') say(''); };
+  const change = () => { reopened = ''; put([]); };
+  $(name).replaceChildren(
+    ...[...picked, ...(open ? all.filter(x => !picked.includes(x)) : [])].map(x => button(name === 'where' ? placeName(x) : x,
+      () => put(picked.includes(x) ? picked.filter(y => y !== x) : [...picked, x]), { ariaPressed: String(picked.includes(x)) })),
+    ...(open ? [] : [button('Change', change, { className: 'quiet' }), button('Add another', () => { reopened = name; showPlaces(); }, { className: 'quiet' })]));
+  return { open, put };
+}
+
+const pickedPlaces = () => draft.place ? [draft.place, ...(draft.also || [])] : [];
 function showPlaces() {
   const here = freshSpot();
   const used = JSON.parse(localStorage.getItem('used') || '[]');
   const order = here
-    ? places.filter(p => p.lat !== null).map(p => [metres(here, p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])
+    ? places.filter(p => p.lat !== null && p.type !== 'Area').map(p => [metres(here, p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])
     : [...used.map(id => places.find(p => p.id === id)).filter(Boolean), ...places.filter(p => !used.includes(p.id))];
-  const top = order.filter(p => !draft.guided || !here || p.type === 'Building').slice(0, draft.guided ? 4 : NEAR);
-  const chosen = places.find(p => p.id === draft.place);
-  if (chosen && !top.includes(chosen)) top.unshift(chosen);
-  $('where').replaceChildren(...top.map(p => el('button', { type: 'button', textContent: p.name, ariaPressed: String(p.id === draft.place), onclick: () => pick(p.id) })));
+  const top = order.filter(p => !draft.guided || !here || p.type === 'Building').slice(0, draft.guided ? 4 : NEAR).map(p => p.id);
+  const where = choices('where', top, pickedPlaces(), ([first = null, ...rest]) => {
+    if (first !== draft.place) draft.rooms = [];
+    draft.place = first;
+    draft.also = rest;
+  });
+  $('allPlaces').hidden = !where.open;
   $('allPlaces').replaceChildren(el('option', { value: '', textContent: 'All places' }),
-    ...[...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(p => el('option', { value: p.id, textContent: p.name })));
-  const rooms = draft.guided ? [] : Places.roomsOf(draft.place);
-  $('room').hidden = !rooms.length;
-  $('room').replaceChildren(el('option', { value: '', textContent: 'Room, if it matters' }), ...rooms.map(r => el('option', { value: r, textContent: r })));
-  $('room').value = draft.room || '';
+    ...[...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).filter(p => !pickedPlaces().includes(p.id)).map(p => el('option', { value: p.id, textContent: p.name })));
+  $('allPlaces').onchange = e => { if (e.target.value) where.put([...pickedPlaces(), e.target.value]); };
+
+  const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
+  $('roomBox').hidden = !all.length;
+  $('roomLabel').textContent = `Where in ${placeName(draft.place)}`;
+  const rooms = choices('room', all, draft.rooms, list => { draft.rooms = list; });
+  if (rooms.open) $('room').append(button('Something else', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
+  $('otherBox').hidden = !rooms.open || !typing;
+  $('useOther').onclick = () => {
+    const text = $('other').value.trim();
+    if (!text) return $('other').focus();
+    $('other').value = '';
+    rooms.put([...new Set([...draft.rooms, text])]);
+  };
 }
-$('room').onchange = e => { draft.room = e.target.value; keepDraft(); };
-function pick(id) {
-  if (draft.place !== id) draft.room = '';
-  draft.place = id;
-  keepDraft();
-  showPlaces();
-  if ($('status').textContent === 'Pick a place.') say('');
+$('other').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('useOther').click(); } };
+
+/** One entry has one place and one listed room. Anything more, or typed by hand, is written in its note. */
+function written() {
+  const known = Places.roomsOf(draft.place), typed = $('other').value.trim();
+  const rooms = typed && !$('otherBox').hidden ? [...draft.rooms, typed] : draft.rooms;
+  const [first = '', ...more] = [...rooms].sort((a, b) => known.includes(b) - known.includes(a));
+  const room = known.includes(first) ? first : '', also = [...more, ...(draft.also || []).map(placeName)];
+  const text = (first && !room ? first + ': ' : '') + draft.note.trim();
+  return { room, note: [text.replace(/([^.!?:])$/, also.length ? '$1.' : '$1'), also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
 }
-$('allPlaces').onchange = e => { if (e.target.value) pick(e.target.value); };
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
 
 function showKinds() {
@@ -205,7 +238,7 @@ $('save').onclick = async () => {
   busy = true;
   try {
     const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
-    const e = { ...draft, note: draft.note.trim(), lat: ok ? here.lat : null, lng: ok ? here.lng : null, state: 'waiting' };
+    const e = { ...draft, ...written(), lat: ok ? here.lat : null, lng: ok ? here.lng : null, state: 'waiting' };
     if (e.guided) localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
     await Store.putEntry(e);
     await Store.del('draft');
@@ -387,6 +420,7 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
   places = await Store.get('places') || [];
   can = await Store.get('can') || [];
   draft = await Store.get('draft') || null;
+  if (draft) draft.rooms ||= draft.room ? [draft.room] : [];   // begun on the version before this one
   await Places.load();
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();

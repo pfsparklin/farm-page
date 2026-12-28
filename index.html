@@ -37,7 +37,11 @@
     <h2 id="whereLabel">Where</h2>
     <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
     <select id="allPlaces" aria-label="All places"></select>
-    <select id="room" aria-label="Room" hidden></select>
+    <div id="roomBox" hidden>
+      <h2 id="roomLabel"></h2>
+      <div id="room" class="choices" role="group" aria-labelledby="roomLabel"></div>
+      <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
+    </div>
     <div id="kindBox">
       <h2 id="kindLabel">Kind</h2>
       <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>

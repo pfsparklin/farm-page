@@ -1,6 +1,6 @@
 // Lets the page open with no signal, and finishes sending after the page is closed.
 importScripts('store.js');
-const CACHE = 'farm-543dc0c347';   // publish.sh fills this in, so every release is taken as a whole
+const CACHE = 'farm-20b9378549';   // publish.sh fills this in, so every release is taken as a whole
 const FILES = ['./', 'app.js', 'map.js', 'places.js', 'store.js', 'style.css', 'leaflet.js', 'leaflet.css', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
