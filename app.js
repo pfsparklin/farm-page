@@ -1,10 +1,10 @@
 const $ = id => document.getElementById(id);
-const KINDS = ['Photo', 'Problem', 'Work done'];
+const KINDS = ['Photo', 'Problem', 'Work done', 'Extinguisher'];
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
 
-let places = [], draft = null, spot = null, watching = null, lastSaved = null, busy = false, note = '';
+let places = [], can = [], draft = null, spot = null, watching = null, lastSaved = null, busy = false, note = '';
 
 // ---------- small helpers ----------
 const two = n => String(n).padStart(2, '0');
@@ -90,7 +90,8 @@ $('allPlaces').onchange = e => { if (e.target.value) pick(e.target.value); };
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
 
 function showKinds() {
-  $('kind').replaceChildren(...KINDS.map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
+  $('noteLabel').textContent = draft.kind === 'Extinguisher' ? 'Exact spot' : 'Notes';
+  $('kind').replaceChildren(...KINDS.filter(k => k !== 'Extinguisher' || can.includes('extinguisher')).map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
     onclick: () => { draft.kind = k; keepDraft(); showKinds(); } })));
 }
 function showShots() {
@@ -131,13 +132,15 @@ $('discard').onclick = async () => {
 // ---------- sending ----------
 const refresh = () => draft ? null : show();   // never redraw under somebody filling in an entry
 async function send() {
+  const before = await unfinished();
   const left = await Sender.run(refresh).catch(() => 1);
+  if (before && !left) FarmMap.refresh();
   await refresh();
   if (left) (await navigator.serviceWorker?.ready.catch(() => null))?.sync?.register('send').catch(() => {});
 }
 setInterval(async () => { if (!document.hidden && await unfinished()) send(); }, 20000);
 addEventListener('online', send);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { begin(); send(); } else if (!draft) stopSpot(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { begin(); send(); } else if (!draft && !$('mapBox').open) stopSpot(); });
 navigator.serviceWorker?.addEventListener('message', refresh);
 const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length;
 
@@ -163,16 +166,17 @@ async function show() {
     if (!link) lines.push('This phone is not connected. Open your setup link.');
     else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
     else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
-    if (last?.state === 'saved') lines.push(`Saved. ${placeName(last.place)}, ${hour(last.at)}`);
+    if (last?.state === 'saved') lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}, ${hour(last.at)}`);
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
+  $('mapBox').hidden = !!draft || !ready || !can.includes('map');
   $('recentBox').hidden = !!draft || !entries.length;
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
     const state = { waiting: 'Waiting to send', saved: 'Saved', stuck: `Not saved: ${e.why}` }[e.state];
     const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : ' (not sent yet)'}` }),
-      el('div', {}, el('p', { textContent: `${e.kind}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
+      el('div', {}, el('p', { textContent: `${e.kind}${e.thing ? ' ' + e.thing : ''}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
         ...e.photos.filter(p => p.url).map((p, i, all) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: all.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.putEntry({ ...e, state: 'waiting' }); send(); } })] : []),
         el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: ev => remove(e, ev.target) })));
@@ -211,6 +215,7 @@ const begin = () => beginning ||= (async () => {
   try {
     const out = await Server.call(link.connected ? 'places' : 'connect', {}, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
+    can = out.can || []; await Store.set('can', can);
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
     if (err.code === 'closed') note = 'This setup link has closed. Ask for a new one.';
@@ -226,10 +231,11 @@ const begin = () => beginning ||= (async () => {
 (async () => {
   await connect();
   places = await Store.get('places') || [];
+  can = await Store.get('can') || [];
   draft = await Store.get('draft') || null;
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
-  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   begin();
   send();

@@ -87,6 +87,7 @@ const Sender = {
             break;
           }
           now.photos[i].url = out.url;
+          if (out.thing) now.thing = out.thing;
           await Store.putEntry(now);
         }
         left--;
