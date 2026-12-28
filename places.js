@@ -3,17 +3,19 @@
 const Places = (() => {
   const SHOWN = 3;             // open jobs shown before "Show all"
   const GROUPS = [['Buildings', ['Building']], ['Whole areas', ['Area']], ['Paddocks and fields', ['Paddock', 'Field', 'Garden', 'Arena']], ['Roads, water and the rest', null]];
-  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, drawn = '';
+  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, since = 0, asking = null, drawn = '';
 
   const load = async () => { work = await Store.get('work') || work; };
   /** Gets the newest jobs and log. What the phone already has stays on screen meanwhile. */
   function refresh(now) {
     if (!can.includes('work') || (!now && Date.now() - got < 30000)) return asking;
+    const from = Date.now();
     return asking ||= Server.call('work').then(async out => {
       delete out.ok;
       if (marking) return;                                  // it may not know yet what was just marked
       work = out;
       got = Date.now();
+      since = from;
       await Store.set('work', work);
       if (!draft) await show();
     }).catch(() => {}).finally(() => { asking = null; });
@@ -54,6 +56,16 @@ const Places = (() => {
     } }), into];
   }
 
+  const history = entry => work.history?.[entry] || [];
+  /** Shows an update at once. The sheet's own copy follows when it has arrived there. */
+  async function apply({ id, status, note, at }) {
+    const j = jobFor(id), h = (work.history ||= {})[id] ||= [], when = local(at);
+    if (note) h.push([when, '', 'Update', '', note]);
+    if (status && j) { h.push([when, '', 'Status', j.status, status]); j.status = status; }
+    drawn = '';
+    await Store.set('work', work);
+  }
+  const jobFor = entry => work.jobs.findLast(j => j.notes.includes('Farm Log ' + entry));
   /** The open job of a report, for its pin on the map. */
   const jobOf = entry => work.jobs.find(j => isOpen(j) && j.notes.includes('Farm Log ' + entry));
   let marking = 0;
@@ -66,15 +78,23 @@ const Places = (() => {
     try { await put((await Server.call('done', { job: j.key, done })).status); }
     catch (err) { await put(was, err.stop ? err.message : 'Not saved. This needs signal.'); }
     marking--;
+    got = 0;                                               // its history has a new line
     await Store.set('work', { ...work, jobs: work.jobs.map(({ trouble, ...x }) => x) });
     return find().trouble;
   }
 
+  /** What happened to a reported job, and a way to say how it is coming along. */
+  function tracks(entry, j) {
+    const l = /^[0-9a-f]{8}$/.test(entry || '') && work.log.find(l => l.id === entry);
+    if (!l) return [];
+    const e = { ...fromLog(l), status: j.status, rank: j.rank };
+    return [historyOf(e), ...updateOf(e)];
+  }
   function job(j, room) {
     const entry = (j.notes.match(/Farm Log ([\w-]+\d|[0-9a-f]{8})\b/) || [])[1];
     return fold('job' + j.key, (room || j.sub === 'General' || !j.sub ? '' : j.sub + ': ') + j.what,
       ...line([j.status, isOpen(j) && j.rank ? j.rank : '', j.due ? 'due ' + j.due : ''].filter(Boolean).join(', ')), ...line(j.notes),
-      ...(entry ? photosButton(entry) : []),
+      ...(entry ? photosButton(entry) : []), ...tracks(entry, j),
       el('button', { type: 'button', textContent: isOpen(j) ? 'Mark done' : 'Open again', onclick: () => mark(j) }), ...(j.trouble ? [el('p', { role: 'status', textContent: j.trouble })] : []));
   }
 
@@ -110,7 +130,7 @@ const Places = (() => {
     const local = entries.filter(e => e.place === id && (!room || e.room === room) && e.state !== 'saved');
     // Leave the page alone when nothing changed, so nothing moves under a finger.
     const now = JSON.stringify([id, room, work, local.map(e => [e.id, e.state])]);
-    if (now === drawn && box.childElementCount) return;
+    if (now === drawn && box.childElementCount || box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
     const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
     drawn = now;
     box.dataset.at = id + '/' + (room || '');
@@ -139,5 +159,5 @@ const Places = (() => {
   }
 
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, jobOf, mark, rooms: () => work.rooms };
+  return { load, refresh, list, page, roomsOf, finished, jobOf, jobFor, mark, apply, history, photosButton, log: () => work.log, since: () => since, thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
 })();

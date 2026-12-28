@@ -456,7 +456,7 @@ function showShots() {
   const asked = steps();
   $('cardName').textContent = draft.edit ? 'Edit report' : REPORTS[draft.report].group;
   const saved = draft.photos.filter(p => !p.blob);
-  const taken = p => !p.blob ? el('a', { className: 'box', href: p.url, target: '_blank', rel: 'noopener', textContent: saved.length > 1 ? `Open photo ${saved.indexOf(p) + 1}` : 'Open photo' })
+  const taken = p => p.url === '-' ? el('p', { className: 'box', textContent: 'Saved photo' }) : !p.blob ? el('a', { className: 'box', href: p.url, target: '_blank', rel: 'noopener', textContent: saved.length > 1 ? `Open photo ${saved.indexOf(p) + 1}` : 'Open photo' })
     : el('figure', {}, el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || 'Photo' }), p.had ? '' : p.step !== undefined ? button('Retake', () => shoot(p.step), { className: 'quiet' }) : button('Remove', async () => { draft.photos = draft.photos.filter(x => x !== p); await keepDraft(); showShots(); }, { className: 'quiet' }));
   const boxes = asked.length + draft.photos.filter(p => p.step === undefined).length, row = boxes % 3 === 0;   // a full row above: then a low one below it
   pictures($('shots'), [
@@ -486,9 +486,9 @@ async function keep(fixed) {
     const at = pin || (fixed && draft.tap) || (ok ? here : { lat: null, lng: null });
     const old = draft.edit && { id: draft.edit, fields: changed() };
     if (old) {
-      const { place, also, rooms, report, kind, rank, note: said } = draft, more = draft.photos.filter(p => !p.had);
+      const { place, also, rooms, report, kind, rank, note: said } = draft, more = draft.photos.filter(p => !p.had).map(p => ({ ...p, later: true }));
       await Store.change(old.id, was => ({ ...was, place, also, rooms, report, kind, rank, said, ...words, ...(old.fields.includes('pin') && { tap: pin, lat: at.lat, lng: at.lng }),
-        photos: [...was.photos, ...more], state: 'waiting', edits: [...(was.edits || []), ...(old.fields.length ? [{ id: hex(4), fields: old.fields }] : [])] }));
+        photos: [...was.photos, ...more], state: 'waiting', edits: [...(was.edits || []), ...(old.fields.length ? [{ id: hex(4), fields: old.fields, at: Date.now() }] : [])] }));
     }
     const e = old ? { id: old.id, place: draft.place } : { ...draft, ...words, said: draft.note, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting' };
     if (e.kind === 'Extinguisher') localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
@@ -657,7 +657,7 @@ document.addEventListener('visibilitychange', () => {
   if (!draft && !document.body.classList.contains('full')) stopSpot();
 });
 navigator.serviceWorker?.addEventListener('message', refresh);
-const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length || (await Store.get('said') || []).length;
+const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length || (await Store.get('said') || []).length || (await Store.get('updates') || []).some(u => !u.why);
 
 // ---------- feedback, about whatever is on the screen ----------
 const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Fieldbook';
@@ -685,20 +685,182 @@ const say = t => { note = t; $('status').textContent = t; };
 
 let shown = null;                        // the entry whose folds were set
 let have = null;                         // what the phone's storage said last time, so a tap can show its page at once
+// ---------- my reports ----------
+// Everything this person reported, on whatever phone or computer: what this phone has, and what the log and the job list know.
+const SORTS = { date: 'Date', rank: 'Urgency', place: 'Area', last: 'Latest change' };
+const STATUSES = ['Not started', 'In progress', 'Waiting', 'Done'];
+let opened = null, tracked = false, doing = null, drawnMine = '';   // the report that is open, whether its history is, and an update being written
+let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', onlyOpen = false;
+const local = t => { const d = new Date(t); return `${day(d)} ${two(d.getHours())}:${two(d.getMinutes())}`; };   // written like the sheet does, so the two sort together
+const clockOf = w => w.length > 10 ? hour(w.replace(' ', 'T')) : '';
+const dayName = d => {
+  const t = new Date(d + 'T12:00'), n = Math.round((new Date(day(new Date()) + 'T12:00') - t) / 864e5);
+  return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : t.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(t.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+};
+const whenOf = w => [w.slice(0, 10) === day(new Date()) ? '' : new Date(w.slice(0, 10) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), clockOf(w)].filter(Boolean).join(', ') || 'Today';
+/** The words of a report without the kind that was put in front. */
+const wordsOf = e => {
+  if (e.said !== undefined) return e.said.trim();
+  const { name, plain } = REPORTS[e.report] || {}, t = (e.note || '').trim();
+  return plain || !name ? t : t === name ? '' : t.startsWith(name + ': ') ? t.slice(name.length + 2) : t;
+};
 /** A report in a few words: what they wrote, or else what kind it is. */
-const called = e => { const t = e.thing || (e.said || '').trim().replace(/\s+/g, ' ') || (e.kind === 'Problem' && REPORTS[e.report]?.plain ? 'Problem' : REPORTS[e.report]?.name) || e.kind; return t.length > 60 ? t.slice(0, 58).trim() + '…' : t; };
-/** One change of a report, in words. */
-const told = c => c.what === 'Pin' ? (c.before && c.after ? 'Pin moved' : c.after ? 'Pin added' : 'Pin removed') : `${c.what === 'Where' ? 'Place' : c.what}: ${c.before || 'nothing'} → ${c.after || 'nothing'}`;
-const when = at => day(new Date(at)) === day(new Date()) ? hour(at) : `${day(new Date(at))}, ${hour(at)}`;
-let unfolded = '';                       // the report whose changes are shown
+const called = e => {
+  const { name, plain } = REPORTS[e.report] || {}, t = (e.thing || wordsOf(e)).replace(/\s+/g, ' ') || (plain || !name ? { Problem: 'Problem', Photo: 'Photo', Note: 'Note' }[e.kind] || e.kind : name);
+  return t.length > 60 ? t.slice(0, 58).trim() + '…' : t;
+};
+/** A line of the Farm Log as a report. */
+function fromLog(l) {
+  const lead = (l.note.match(/^(Outlet|Extinguisher): /) || [''])[0], rest = l.note.slice(lead.length);
+  const room = Places.roomsOf(l.place).filter(x => rest.startsWith(x + ': ')).sort((x, y) => y.length - x.length)[0] || '';
+  let note = room ? rest.slice(room.length + 2) : rest;
+  if (lead === 'Extinguisher: ' && note === placeName(l.place)) note = '';
+  const kind = lead ? lead.slice(0, -2) : l.kind, thing = Places.thingOf(l.id), first = Places.history(l.id).find(x => x[2] === 'Reported');
+  const report = { Outlet: 'outlet', Extinguisher: 'extinguisher' }[kind] || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const { group, plain, name } = REPORTS[k]; return group === 'Problem' && !plain && (note === name || note.startsWith(name + ': ')); }) || 'blank');
+  return { id: l.id, date: l.date, on: first?.[0] || l.date, at: new Date((first?.[0].replace(' ', 'T')) || l.date + 'T12:00').getTime(), place: l.place, room, rooms: room ? [room] : [], also: [], report, kind, note,
+    thing: /^FE-/.test(thing?.id) ? thing.id : '', tap: thing && thing.lat !== null ? { lat: thing.lat, lng: thing.lng } : null, photos: [], logged: true, state: 'saved', remote: true };
+}
+/** All of them. Where the sheet knows better than this phone, because it was changed elsewhere, the sheet counts. */
+function mineOf(entries, gone = []) {
+  const all = new Map(entries.map(e => [e.id, { ...e, on: local(e.at) }]));
+  for (const l of Places.log()) {
+    if (l.by || l.kind === 'Work done' || !/^[0-9a-f]{8}$/.test(l.id) || gone.includes(l.id)) continue;
+    const e = all.get(l.id), f = fromLog(l);
+    if (!e) all.set(l.id, f);
+    else if (e.state === 'saved' && !e.edits?.length && Places.since() > (e.touched || e.at)) {
+      const as = x => [x.place, x.room || '', (x.note || '').trim(), x.kind === 'Note' ? 'Photo' : x.kind].join('|');
+      if (as(e) !== as(f)) Object.assign(e, { place: f.place, room: f.room, rooms: f.rooms, also: [], note: f.note, kind: f.kind, report: f.report, said: undefined });
+    }
+  }
+  return [...all.values()].map(e => {
+    const job = Places.jobFor(e.id), h = Places.history(e.id);
+    return { ...e, status: job?.status || (e.kind === 'Problem' ? e.fixed ? 'Done' : 'Not started' : ''), rank: job?.rank || e.rank, last: [e.on, ...h.map(x => x[0])].sort().at(-1) };
+  });
+}
+const quote = t => t ? `"${t}"` : 'nothing';
+/** What happened, in words. */
+const SAYS = {
+  Reported: (a, b) => b === 'fixed' ? 'Reported, already fixed' : 'Reported',
+  Pin: (a, b) => a && b ? 'Pin moved' : b ? 'Pin placed' : 'Pin removed',
+  Photo: () => 'Photo added',
+  Update: (a, b) => `Note: ${b}`,
+  Status: (a, b) => `Marked ${b.toLowerCase()}`,
+  Note: (a, b) => `Text changed from ${quote(a)} to ${quote(b)}`,
+  Where: (a, b) => `Place changed from ${a} to ${b}`,
+  Kind: (a, b) => `Kind changed from ${a} to ${b}`,
+  'How urgent': (a, b) => `Urgency changed from ${a} to ${b}`,
+};
+/** Everything that happened to a report, oldest first. */
+function stepsOf(e) {
+  const h = Places.history(e.id), was = h.length ? h : (e.changes || []).map(c => [local(c.at), '', c.what, c.before, c.after]);
+  const steps = [...(was.some(x => x[2] === 'Reported') ? [] : [[e.on, '', 'Reported', '', e.fixed ? 'fixed' : '']]), ...was];
+  const last = steps.filter(x => x[2] === 'Status').at(-1)?.[4] || (steps.some(x => x[2] === 'Reported' && x[4] === 'fixed') ? 'Done' : 'Not started');
+  return [...steps.map(([when, who, what, a, b]) => el('li', {}, el('b', { textContent: [whenOf(when), who].filter(Boolean).join(', ') }), (SAYS[what] || (() => what))(a, b))),
+    ...(e.edits?.length ? [el('li', { textContent: 'Your last change is not sent yet' })] : []),
+    ...(e.status && e.status !== last ? [el('li', { textContent: `Now ${e.status.toLowerCase()}` })] : [])];   // changed in the Task Tracker itself, which keeps no times
+}
+/** The line that unfolds into the history. */
+function historyOf(e) {
+  const d = el('details', { className: 'track', open: tracked === e.id }, el('summary', { textContent: 'History' }), el('ol', {}, ...stepsOf(e)));
+  d.dataset.key = 'track' + e.id;
+  d.addEventListener('toggle', () => { if (d.isConnected) tracked = d.open ? e.id : tracked === e.id ? null : tracked; });
+  return d;
+}
+/** Says how a job is coming along: another status, a few words, or both. It waits on the phone until there is signal. */
+function updateOf(e) {
+  if (!can.includes('history') || !e.status || !e.logged && !e.photos.some(p => p.url)) return [];
+  const box = el('div', { className: 'update', hidden: doing?.id !== e.id }), open = el('button', { type: 'button', textContent: 'Update', hidden: doing?.id === e.id, onclick: () => { doing = { id: e.id, status: e.status, text: '' }; draw(); box.hidden = false; open.hidden = true; } });
+  const words = el('textarea', { rows: 2, maxLength: 5000, ariaLabel: 'Note', placeholder: 'What happened, or what it needs', oninput: () => { doing.text = words.value; } });
+  const draw = () => {
+    words.value = doing.text;
+    box.replaceChildren(el('div', { className: 'choices' }, ...STATUSES.map(s => el('button', { type: 'button', textContent: s, ariaPressed: String(doing.status === s), onclick: () => { doing.status = s; draw(); } }))), words,
+      el('div', { className: 'acts' }, el('button', { type: 'button', className: 'main', textContent: 'Save', onclick: async () => {
+        const u = { edit: hex(4), id: e.id, status: doing.status === e.status ? '' : doing.status, note: doing.text.trim(), at: Date.now() };
+        doing = null;
+        if (u.status || u.note) {
+          await Store.set('updates', [...(await Store.get('updates') || []), u]);
+          await Places.apply(u);
+          tracked = e.id;
+        }
+        drawnMine = '';
+        await show();
+        send();
+      } }), el('button', { type: 'button', className: 'quiet', textContent: 'Cancel', onclick: () => { doing = null; box.hidden = true; open.hidden = false; } })));
+  };
+  if (doing?.id === e.id) draw();
+  return [box, open];
+}
+/** Opens a report for changes. One made on another phone is first brought over to this one, which needs signal. */
+async function change(e, by) {
+  if (!e.remote) return edit(e);
+  by.disabled = true;
+  by.textContent = 'Opening';
+  try {
+    const { photos } = await Server.call('photos', { entry: e.id }, 20000), { remote, on, last, status, ...own } = e;
+    const here = { ...own, photos: photos.map(id => ({ url: '-', id })) };
+    await Store.putEntry(here);
+    await edit(here);
+  } catch (err) { by.disabled = false; by.textContent = err.stop ? err.message : 'No answer. This needs signal.'; }
+}
+$('sortBy').replaceChildren(...Object.keys(SORTS).map(k => el('option', { value: k, textContent: SORTS[k] })));
+$('sortBy').value = sorting;
+$('sortBy').onchange = e => { sorting = e.target.value; localStorage.setItem('sort', sorting); opened = null; refresh(); };
+$('onlyOpen').onclick = () => { onlyOpen = !onlyOpen; opened = null; refresh(); };
+function showMine(entries, gone, updates) {
+  const box = $('recent'), all = mineOf(entries, gone), shown = all.filter(e => !onlyOpen || e.status && e.status !== 'Done');
+  $('sorts').hidden = all.length < 2;
+  $('onlyOpen').ariaPressed = String(onlyOpen);
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
+  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, onlyOpen, opened, doing?.id, can, day(new Date())]);
+  if (now === drawnMine && box.childElementCount) return;
+  drawnMine = now;
+  const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0;
+  const [key, title, order] = {
+    date: [e => e.date, dayName, (a, b) => b.date.localeCompare(a.date) || byTime(a, b)],
+    last: [e => e.last.slice(0, 10), dayName, (a, b) => b.last.localeCompare(a.last) || byTime(a, b)],
+    rank: [e => e.status ? e.rank : '', k => k || 'Only for the record', (a, b) => (e => e < 0 ? 9 : e)(RANKS.indexOf(a.status && a.rank)) - (e => e < 0 ? 9 : e)(RANKS.indexOf(b.status && b.rank)) || done(a) - done(b) || byTime(a, b)],
+    place: [e => placeName(e.place), k => k, (a, b) => placeName(a.place).localeCompare(placeName(b.place), undefined, { numeric: true }) || done(a) - done(b) || byTime(a, b)],
+  }[sorting];
+  let head = null;
+  box.replaceChildren(...shown.sort(order).flatMap(e => {
+    const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
+    head = k;
+    return [...out, mineRow(e, updates.filter(u => u.id === e.id))];
+  }), ...(shown.length ? [] : [el('p', { textContent: onlyOpen ? 'Nothing open.' : 'No reports yet.' })]));
+}
+function mineRow(e, updates) {
+  const late = e.edits?.length || updates.some(u => !u.why), where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, time = sorting === 'last' ? e.last : e.on;
+  const small = [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? clockOf(time) : whenOf(time), e.status !== 'Not started' && e.status, e.state === 'stuck' ? 'not saved' : late ? 'change not sent yet' : e.state === 'waiting' && 'not sent yet'].filter(Boolean).join(', ');
+  const fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [], links = e.photos.filter(p => p.url && p.url !== '-');
+  const d = el('details', { className: 'mine', open: opened === e.id }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small }))),
+    el('div', {},
+      ...(e.state === 'stuck' ? [el('p', { textContent: `${e.edits?.length ? 'Change not' : 'Not'} saved: ${e.why}` })] : []),
+      ...updates.filter(u => u.why).map(u => el('p', { textContent: `Update not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),
+      el('dl', {}, ...fact('What', e.kind === 'Extinguisher' ? `Fire extinguisher ${e.thing || ''}` : REPORTS[e.report]?.plain ? e.kind : REPORTS[e.report]?.name || e.kind), ...fact('Where', where), ...fact('How urgent', e.status && e.rank), ...fact('Status', e.status), ...fact('Note', wordsOf(e))),
+      ...links.map((p, i) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: links.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
+      ...(e.state === 'saved' && !links.length && !(e.photos.length === 0 && !e.remote) ? Places.photosButton(e.id) : []),
+      historyOf(e), ...updateOf(e),
+      el('div', { className: 'acts' },
+        ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.change(e.id, x => ({ ...x, state: 'waiting' })); send(); } })] : []),
+        ...(can.includes('edit') ? [el('button', { type: 'button', textContent: 'Edit', onclick: ev => change(e, ev.target) })] : []),
+        el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: ev => remove(e, ev.target) }))));
+  d.dataset.id = e.id;
+  d.addEventListener('toggle', () => {
+    if (!d.isConnected) return;
+    if (d.open) { opened = e.id; document.querySelectorAll('#recent .mine[open]').forEach(o => { if (o !== d) o.open = false; }); }
+    else if (opened === e.id) opened = null;
+  });
+  return d;
+}
+
 async function show(now) {
   if (draft || (now && Date.now() - asked > 400)) $('start').hidden = true;   // another page; not when the list only refreshes behind it
   if (!now || !have) {
-    const [entries, trouble, link, dropped, aside] = await Promise.all([Store.entries(), Store.get('trouble'), Store.get('link'), Store.get('dropped'), Store.get('aside')]);
+    const [entries, trouble, link, dropped, aside, removed = [], updates = []] = await Promise.all([Store.entries(), ...['trouble', 'link', 'dropped', 'aside', 'gone', 'updates'].map(k => Store.get(k))]);
     entries.sort((a, b) => b.at - a.at);
-    have = { entries, trouble, link, dropped, aside };
+    have = { entries, trouble, link, dropped, aside, removed, updates };
   }
-  const { entries, trouble, link, dropped, aside } = have;
+  const { entries, trouble, link, dropped, aside, removed, updates } = have;
   const ready = link && places.length;
   const at = name => !draft && ready && view.name === name;
   const front = at('home') || at('map'), full = front && can.includes('map');
@@ -711,7 +873,7 @@ async function show(now) {
   $('top').hidden = !carded && !full;
   if (carded && !draft) $('cardName').textContent = view.name === 'place' ? view.room || placeName(view.place) : NAMES[view.name];
   $('goList').hidden = !can.includes('work');
-  $('goRecent').hidden = !entries.length;
+  $('goRecent').hidden = !entries.length && !Places.log().some(l => !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id));
   $('goFeedback').hidden = !can.includes('feedback');
   $('goPhones').hidden = !can.includes('phones');
   $('mapFold').hidden = !full;
@@ -761,32 +923,12 @@ async function show(now) {
   $('feedbackBox').hidden = !can.includes('feedback') || !(at('feedback') || at('place'));
   if (at('feedback')) $('feedbackBox').open = true;
   $('recentBox').hidden = !(at('recent') || (!ready && !draft && entries.length));
+  if (view.name !== 'recent' && drawnMine) { opened = tracked = doing = null; drawnMine = ''; $('recent').replaceChildren(); }   // next time everything is closed
+  if (!$('recentBox').hidden) showMine(entries, removed, updates);
   if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
   if (at('list')) Places.list();
   if (at('place')) Places.page(view, entries);
   await saying();
-  const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
-  $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
-    const late = e.edits?.length, state = { waiting: late ? 'Change waiting to send' : 'Waiting to send', saved: 'Saved', stuck: `${late ? 'Change not' : 'Not'} saved: ${e.why}` }[e.state];
-    const all = e.changes || [], says = all.map(c => `${when(c.at)}. ${told(c)}`).join('\n'), changes = el('p', { className: 'changes', textContent: says, hidden: unfolded !== e.id });
-    const mark = all.length ? el('button', { type: 'button', className: 'edited', textContent: 'Edited', title: says, ariaExpanded: String(unfolded === e.id), onclick: ev => {   // a tap says what changed, and opens the report for it
-      ev.preventDefault(); ev.stopPropagation();
-      changes.hidden = d.open && !changes.hidden;
-      unfolded = changes.hidden ? '' : e.id;
-      mark.ariaExpanded = String(!changes.hidden);
-      d.open = true;
-    } }) : null;
-    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : late ? ' (change not sent yet)' : ' (not sent yet)'}` }, ...(mark ? [mark] : [])),
-      el('div', {}, el('p', { textContent: `${e.kind}${e.thing ? ' ' + e.thing : ''}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
-        ...e.photos.filter(p => p.url).map((p, i, all) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: all.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
-        ...(all.length ? [changes] : []),
-        ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.putEntry({ ...e, state: 'waiting' }); send(); } })] : []),
-        ...(can.includes('edit') ? [el('button', { type: 'button', textContent: 'Edit', onclick: () => edit(e) })] : []),
-        el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: ev => remove(e, ev.target) })));
-    d.dataset.id = e.id;
-    d.ontoggle = () => { if (d.open) document.querySelectorAll('#recent details[open]').forEach(o => { if (o !== d) o.open = false; }); };
-    return d;
-  }));
 }
 
 async function remove(e, button) {

@@ -23,7 +23,7 @@ const Store = (() => {
   return {
     get: k => run('kv', 'readonly', s => s.get(k)),
     // What only this phone has is written all the way down before going on. The rest can be fetched again.
-    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
+    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'updates', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
     del: k => run('kv', 'readwrite', s => s.delete(k)),
     entries: () => run('entries', 'readonly', s => s.getAll()),
     entry: id => run('entries', 'readonly', s => s.get(id)),
@@ -69,7 +69,7 @@ const toBase64 = async blob => {
   return btoa(s);
 };
 
-const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed });
+const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed, at: e.at });
 
 const Sender = {
   // Sends everything that is waiting, oldest first. Returns how many entries still wait.
@@ -85,7 +85,7 @@ const Sender = {
           const i = e.photos.findIndex(p => !p.url);
           const [fix] = e.edits || [];
           if (fix && (e.logged || e.photos.some(p => p.url))) {   // the sheet has it already: tell it what changed
-            const out = await Server.call('edit', { ...body(e), edit: fix.id, fields: fix.fields, photos: e.photos.length });
+            const out = await Server.call('edit', { ...body(e), edit: fix.id, fields: fix.fields, changedAt: fix.at, photos: e.photos.length });
             await Store.change(id, now => ({ ...now, edits: now.edits.filter(x => x.id !== fix.id), changes: [...(now.changes || []), ...out.changes.map(c => ({ ...c, at: Date.now() }))] }));
             continue;
           }
@@ -96,14 +96,14 @@ const Sender = {
           }
           if (i < 0) {
             // The server has it, so free the space. Not when it was changed again just now.
-            const now = await Store.change(id, now => now.edits?.length || now.photos.some(p => !p.url) || !(now.photos.length || now.logged) ? now : { ...now, state: 'saved', why: '', photos: now.photos.map(p => ({ url: p.url })) });
+            const now = await Store.change(id, now => now.edits?.length || now.photos.some(p => !p.url) || !(now.photos.length || now.logged) ? now : { ...now, state: 'saved', why: '', touched: Date.now(), photos: now.photos.map(p => ({ url: p.url })) });
             if (now && now.state !== 'saved') continue;
             changed();
             break;
           }
           const p = e.photos[i];
           const out = await Server.call('save', { ...body(e),
-            photo: { n: i + 1, taken: p.taken, data: await toBase64(p.blob) },
+            photo: { n: i + 1, taken: p.taken, later: !!p.later, data: await toBase64(p.blob) },
           });
           if (!await Store.change(id, now => { now.photos[i].url = out.url; if (out.thing) now.thing = out.thing; return now; })) {   // deleted while it was on its way
             await Store.set('gone', [...(await Store.get('gone') || []), id]);
@@ -122,6 +122,14 @@ const Sender = {
     for (const f of await Store.get('said') || []) {        // feedback
       try { await Server.call('feedback', f); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; }
       await Store.set('said', (await Store.get('said')).filter(x => x.id !== f.id));
+      changed();
+    }
+    for (const u of await Store.get('updates') || []) {      // how a job is coming along
+      if (u.why) continue;                                   // refused before: it is kept on the report, with the reason
+      let why = '';
+      try { await Server.call('update', u); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; why = err.message; }
+      const now = await Store.get('updates') || [];
+      await Store.set('updates', why ? now.map(x => x.edit === u.edit ? { ...x, why } : x) : now.filter(x => x.edit !== u.edit));
       changed();
     }
     for (const id of await Store.get('gone') || []) {
