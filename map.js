@@ -3,7 +3,7 @@ const FarmMap = (() => {
   const box = $('mapBox');
   let map, set, pins, names, me, far, things = [], open = null, moving = null, got = 0;
   let shapes = [], drawn, photo, roads = [], satellite = false, turn;   // the drawn map, the pictures, and the button between them
-  let inside, floors = {}, floorBox, hidden = [], bare = false, home, aiming = null;     // rooms, the floor shown in each building, filters, names off, the opening view, a spot being picked
+  let inside, floors = {}, floorBox, hidden = [], bare = false, home, peeking = false, aiming = null;     // rooms, the floor shown in each building, filters, names off, the opening view, a spot being picked
   const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const MANY = { Extinguisher: 'Extinguishers', Problem: 'Problems', Outlet: 'Outlets', Photo: 'Photos' };
   const LOOK = {   // back to front. Buildings stand out, everything else stays pale.
@@ -72,10 +72,16 @@ const FarmMap = (() => {
     names = L.layerGroup().addTo(map);
     map.on('zoomend moveend', draw);
     pins = L.layerGroup().addTo(map);
-    map.fitBounds(L.latLngBounds(places.filter(p => p.type === 'Building' && p.lat !== null).map(p => toMap(p.lat, p.lng))).pad(.15));
+    map.fitBounds(L.latLngBounds(places.filter(p => p.type === 'Building' && p.lat !== null).map(p => toMap(p.lat, p.lng))).pad(.1));
     far = map.getZoom();
     home = map.getBounds();
-    map.on('click', e => { if (aiming) mark(e.latlng); else if (!moving) show(null); });
+    new ResizeObserver(() => {                             // the panel below opens or closes: the map takes the room that is left
+      if (box.hidden) return;
+      map.invalidateSize({ animate: false });
+      const at = aiming?.pin?.getLatLng() || (open && !moving && toMap(...spotOf(open)));
+      if (at) map.panInside(at, { padding: [50, 50], animate: false });
+    }).observe($('map'));
+    map.on('click', e => { if (!took(e.latlng)) show(null); });
     say('');
     sketch();
     await look();
@@ -93,11 +99,9 @@ const FarmMap = (() => {
       if (s.kind === 'Road') roads.push(shape);
       if (here) shape.on('click', e => {
         L.DomEvent.stopPropagation(e);
-        if (aiming) mark(e.latlng);
-        else if (open) show(null);
-        else if (moving) return;
-        else if (s.kind === 'Building' && hasRooms(s.place)) enter(s.place);
-        else go({ name: 'place', place: s.place });
+        if (took(e.latlng)) return;
+        if (s.kind === 'Building' && hasRooms(s.place)) enter(s.place);
+        else peek(s.place);
       });
     }
   }
@@ -129,7 +133,7 @@ const FarmMap = (() => {
   const middle = at => [0, 1].map(i => at.reduce((n, c) => n + c[i], 0) / at.length);
   const size = r => r.real[2] * r.real[3];
   const hasRooms = id => !!frame(id) && Places.rooms().some(r => r.place === id && r.real);
-  const enter = id => map.fitBounds(L.latLngBounds(shapes.filter(s => s.kind === 'Building' && s.place === id).flatMap(s => s.at.map(c => toMap(...c)))), { padding: [10, 10] });   // the rooms are inside
+  const enter = id => { show(null); map.fitBounds(L.latLngBounds(shapes.filter(s => s.kind === 'Building' && s.place === id).flatMap(s => s.at.map(c => toMap(...c)))), { padding: [10, 10] }); };   // the rooms are inside
   const near = () => map.getZoom() > far + 1.4;           // close enough to look inside
 
   function drawRooms() {
@@ -143,13 +147,13 @@ const FarmMap = (() => {
       floorBox.replaceChildren(...list.map(f => el('button', { type: 'button', className: 'turn', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; if (!aiming) show(null); draw(); } })));
       for (const r of mine) L.polygon(r.at, { color: '#33302c', weight: 1.5, fillColor: '#f4efe4', fillOpacity: 1 }).on('click', e => {
         L.DomEvent.stopPropagation(e);
-        if (aiming) mark(e.latlng); else if (open) show(null); else if (!moving) go({ name: 'place', place: id, room: r.name });
+        if (!took(e.latlng)) peek(id, r.name);
       }).addTo(inside);
       if (!bare) for (const name of new Set(mine.map(r => r.name))) {   // the name goes in the biggest part, once it fits
         const r = mine.filter(r => r.name === name).sort((a, b) => size(b) - size(a))[0];
         const metre = Math.hypot(r.at[1][0] - r.at[0][0], r.at[1][1] - r.at[0][1]) / r.real[2] * scale, room = Math.min(r.real[2], r.real[3]) * metre * 1.2;
-        const lines = name.length * 6.2 < room ? [name] : name.split(' ');
-        if (Math.max(...lines.map(l => l.length)) * 6.2 > room || lines.length * 13 > room) continue;
+        const lines = name.length * 6.2 * big < room ? [name] : name.split(' ');
+        if (Math.max(...lines.map(l => l.length)) * 6.2 * big > room || lines.length * 13 * big > room) continue;
         L.marker(middle(r.at), { interactive: false, icon: L.divIcon({ className: 'room', iconSize: null, html: el('span', { textContent: lines.join('\n') }).outerHTML }) }).addTo(inside);
       }
     }
@@ -157,9 +161,10 @@ const FarmMap = (() => {
 
   const roomOf = t => drawnRooms().filter(r => r.name === t.sub && (t.place ? r.place === t.place : places.some(p => p.id === r.place && p.area === t.area)));
   const spotOf = t => {
-    // Indoors the phone only knows roughly where it is, so a dot outside its room goes to the middle of that room.
-    const mine = roomOf(t);
-    if (mine.length && !(t.lat !== null && mine.some(r => within(toMap(t.lat, t.lng), r.at)))) { const c = middle(mine.sort((a, b) => size(b) - size(a))[0].at), s = fromMap({ lat: c[0], lng: c[1] }); return [s.lat, s.lng]; }
+    // A spot far from its building is only the phone's rough guess indoors, so that dot goes to the middle of its room.
+    const mine = roomOf(t).sort((a, b) => size(b) - size(a));
+    const lost = mine.length && !(t.lat !== null && L.latLngBounds(shapes.filter(s => s.kind === 'Building' && s.place === mine[0].place).flatMap(s => s.at.map(c => toMap(...c)))).pad(.1).contains(toMap(t.lat, t.lng)));
+    if (lost) { const c = middle(mine[0].at), s = fromMap({ lat: c[0], lng: c[1] }); return [s.lat, s.lng]; }
     if (t.lat !== null) return [t.lat, t.lng];
     const p = places.find(p => p.area === t.area && p.lat !== null) || places[0];
     return [p.lat, p.lng];
@@ -176,6 +181,7 @@ const FarmMap = (() => {
 
   function draw() {
     if (!map || moving) return;
+    letterSize();
     drawRooms();
     drawFilters();
     const taken = drawPins(), here = freshSpot();
@@ -222,9 +228,8 @@ const FarmMap = (() => {
         icon: L.divIcon({ className: `pin${alone ? ' on' : ''}${number ? ' count' : ''}`, iconSize: number ? [Math.max(40, w * 2), 40] : [40, 40],
           html: number ? `<b>${kinds.map(([k, all]) => `<u ${color(k)}>${count(all)}</u>`).join('')}${flag ? '<i>!</i>' : ''}</b>` : `<b ${color(t.type)}>${flag ? '!' : ''}</b>` }) })
         .on('click', () => {
-          if (aiming) mark(L.latLng(at));
-          else if (moving) return;
-          else if (!many) show(t);
+          if (took(L.latLng(at))) return;
+          if (!many) show(t);
           else if (place && hasRooms(place.id)) enter(place.id);
           else choose(list);
         }).addTo(pins);
@@ -235,13 +240,24 @@ const FarmMap = (() => {
 
   // First the buildings, always and in bold. Second the paddock numbers and the Garden, all at once or none. Third the rest, once you zoom in.
   const rank = p => p.type === 'Building' ? 1 : p.type === 'Paddock' || p.type === 'Garden' ? 2 : 3;
+  let big = 1;
+  /** Phones can enlarge all letters by themselves. This measures how much, follows it up to a point, and keeps names from running into each other. */
+  function letterSize() {
+    const probe = el('span', { className: 'probe', textContent: 'Equestrian Center' });
+    $('map').append(probe);
+    pen.font = `16px ${getComputedStyle(document.body).fontFamily}`;
+    const phone = probe.offsetWidth / pen.measureText(probe.textContent).width || 1, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    probe.remove();
+    big = Math.min(phone * rem, 1.25);
+    box.parentElement.style.setProperty('--big', big / phone);
+    box.parentElement.style.setProperty('--even', 1 / phone);
+  }
   const pen = document.createElement('canvas').getContext('2d');
   let settled = null;
   function drawNames(taken) {
     names.clearLayers();
     if (bare) return;
-    const zoom = map.getZoom(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const letters = { 1: Math.min(.875 * rem, 20), 2: Math.min(.7 * rem, 15), 3: Math.min(.75 * rem, 16) };
+    const zoom = map.getZoom(), letters = { 1: 14 * big, 2: 11.5 * big, 3: 12 * big };
     const shown = places.filter(p => p.lat !== null && p.type !== 'Area' && (rank(p) === 1 || (rank(p) === 2 ? zoom >= far - .3 : zoom > far + (/^(WELL|PROPANE)/.test(p.id) ? 1.4 : .5))));
     const items = shown.map(p => {
       const n = rank(p), text = zoom > far + 1.2 ? p.name : p.name.replace(/^Paddock /, '');
@@ -251,7 +267,7 @@ const FarmMap = (() => {
     const put = i => {
       const m = L.marker(map.layerPointToLatLng(i.q), { title: i.p.name, interactive: can.includes('work'), zIndexOffset: i.n === 1 ? 500 : 0,
         icon: L.divIcon({ className: `name n${i.n}`, iconSize: null, html: el('span', { textContent: i.text }).outerHTML }) });
-      m.on('click', e => { if (aiming) mark(e.latlng); else if (!moving) go({ name: 'place', place: i.p.id }); }).addTo(names);
+      m.on('click', e => { if (!took(e.latlng)) peek(i.p.id); }).addTo(names);
       if (i.away) L.polyline([i.from, i.q].map(q => map.layerPointToLatLng(q)), { color: '#2b2622', weight: 1, interactive: false }).addTo(names);
     };
 
@@ -274,13 +290,13 @@ const FarmMap = (() => {
       const mine = gap(b, i.box);
       for (const o of first) if (o !== i) {
         const name = around(o.at.q, o.w, o.h);
-        n += (over(b, name) ? 1000 : 0) + (over(b, o.box) ? 60 : 0) + (gap(b, o.box) < mine ? 12 : 0);   // not on another building, nor closer to it
+        n += (over(b, name) ? 1000 : 0) + (over(b, o.box) ? 60 : 0) + (gap(b, o.box) < mine ? 25 : 0);   // not on another building, nor closer to it
         if (t.away) n += (crosses(i.pin, t.q, name) ? 40 : 0) + (crosses(i.pin, t.q, o.box) ? 15 : 0);
         if (o.at.away) n += crosses(o.pin, o.at.q, b) ? 40 : 0;
       }
       for (const d of taken) n += over(b, d) * .3;
       for (const o of second) n += over(b, around(o.pin, o.w, o.h)) * .12;
-      if (frameBox) n += 8 * (Math.max(0, frameBox.l + 4 - b.l) + Math.max(0, b.r - frameBox.r + 4));
+      if (frameBox) n += 30 * (Math.max(0, frameBox.l + 4 - b.l) + Math.max(0, b.r - frameBox.r + 4));
       return n;
     };
     // Moving the map around keeps them where they are. Only a new zoom or other bubbles make them settle again.
@@ -389,38 +405,75 @@ const FarmMap = (() => {
     done(got);
   }
 
+  /** While a spot is being picked or a pin is being moved, a tap anywhere is that spot. */
+  function took(at) {
+    if (aiming) mark(at);
+    else if (moving) moving.pin.setLatLng(at);
+    return !!(aiming || moving);
+  }
+
   function choose(list) {
     show(null);
     $('pin').replaceChildren(...list.map(t => el('button', { type: 'button', textContent: [called(t), t.spot || t.sub || (t.place ? placeName(t.place) : t.area)].join(', ') + (wrong(t) ? ` (${t.status})` : ''), onclick: () => show(t) })));
   }
 
+  const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
+  const title = t => el('h2', { textContent: called(t) === t.type ? t.type : `${t.type} ${t.id}` });
+  const mover = t => el('button', { type: 'button', textContent: 'Move pin', onclick: () => move(t) });
+  const closer = () => el('button', { type: 'button', className: 'quiet', textContent: 'Close', onclick: () => show(null) });
+  const whereOf = t => [t.sub !== 'General' && t.sub, t.place ? placeName(t.place) : homeOf(t)?.name || t.area].filter(Boolean).join(', ');
+
+  /** Tapping a dot says what it is, just below the map. More opens the whole card. */
   function show(t) {
     open = t;
+    peeking = false;
+    $('pin').classList.remove('card');
+    $('pin').replaceChildren(...(t ? [title(t), ...line('', whereOf(t)), ...line('', t.spot), ...(wrong(t) ? line('Status', t.status) : []),
+      el('button', { type: 'button', textContent: 'More', onclick: () => card(t) }), mover(t), closer()] : []));
     draw();
-    if (!t) { $('pin').replaceChildren(); return; }
-    const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
-    const photos = el('div', { className: 'photos' });
-    $('pin').replaceChildren(
-      el('h2', { textContent: called(t) === t.type ? t.type : `${t.type} ${t.id}` }),
-      ...line('', [t.place ? placeName(t.place) : t.area, t.sub !== 'General' && t.sub, t.spot].filter(Boolean).join(', ')),
-      ...(t.lat === null ? line('', 'No exact spot yet. Move the pin to where it is.') : []),
-      ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes),
-      ...(t.entry ? [el('button', { type: 'button', textContent: 'Show photos', onclick: e => showPhotos(t, photos, e.target) })] : []),
-      el('button', { type: 'button', textContent: 'Move pin', onclick: () => move(t) }),
-      el('button', { type: 'button', className: 'quiet', textContent: 'Close', onclick: () => show(null) }), photos);
   }
 
-  async function showPhotos(t, into, button) {
-    button.disabled = true;
+  /** Everything about it, with its photos. */
+  function card(t) {
+    const photos = el('div', { className: 'photos' });
+    $('pin').classList.add('card');
+    $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
+      ...(t.lat === null ? line('', 'No exact spot yet. Move the pin to where it is.') : []),
+      ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes),
+      mover(t), closer(), photos);
+    $('pin').scrollTop = 0;
+    if (t.entry) showPhotos(t, photos);
+  }
+
+  /** Tapping a room, a paddock or a name says what it is too. More opens its page. */
+  function peek(id, room) {
+    show(null);
+    peeking = true;
+    $('pin').replaceChildren(el('h2', { textContent: room || placeName(id) }), ...line('', room && placeName(id)),
+      el('button', { type: 'button', textContent: 'More', onclick: () => go({ name: 'place', place: id, ...(room && { room }) }) }), closer());
+  }
+
+  async function showPhotos(t, into) {
+    into.textContent = 'Getting the photos.';
     try {
       const { photos } = await Server.call('photos', { entry: t.entry });
-      if (!photos.length) into.textContent = 'No photos yet.';
+      into.textContent = photos.length ? '' : 'No photos yet.';
       for (const [i, id] of photos.entries()) {
         const { data } = await Server.call('photo', { id });
-        into.append(el('img', { src: URL.createObjectURL(bytes(data)), alt: `${t.id}, photo ${i + 1}` }));
+        into.append(el('img', { src: URL.createObjectURL(bytes(data)), alt: `${called(t)}, photo ${i + 1}` }));
       }
-      button.remove();
-    } catch (err) { button.disabled = false; say(err.stop ? err.message : 'No answer. Photos need signal.'); }
+    } catch (err) { into.append(el('p', { textContent: err.stop ? err.message : 'No answer. Photos need signal.' })); }
+  }
+
+  const toWall = ([y, x], r) => Math.min(...r.at.map(([b, a], i) => {   // metres
+    const [d, c] = r.at[(i + 1) % 4], k = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+    return Math.hypot(a + k * (c - a) - x, b + k * (d - b) - y);
+  })) * r.real[2] / Math.hypot(r.at[1][0] - r.at[0][0], r.at[1][1] - r.at[0][1]);
+  /** The room a moved pin is in now. On a wall of its own room it stays there. */
+  function roomAt(t, { lat, lng }) {
+    const mine = roomOf(t), at = toMap(lat, lng), place = homeOf(t)?.id;
+    if (!hasRooms(place) || floorNow(place) === OUTSIDE || mine.some(r => r.floor === floorNow(place) && (within(at, r.at) || toWall(at, r) < 1))) return '';
+    return drawnRooms().find(r => r.place === place && r.floor === floorNow(place) && within(at, r.at))?.name || '';
   }
 
   function move(t) {
@@ -428,19 +481,20 @@ const FarmMap = (() => {
     const from = t.pin.getLatLng();
     t.pin.dragging.enable();
     t.pin.getElement().classList.add('on');
-    say('Hold the pin and drag it.');
+    say('Tap where it belongs, or drag the pin.');
     const done = () => { moving = null; say(''); };
     const save = el('button', { type: 'button', textContent: 'Save spot', onclick: async () => {
       const to = fromMap(t.pin.getLatLng());
       save.disabled = true;
       try {
-        await Server.call('move', { id: t.id, ...to });
+        await Server.call('move', { id: t.id, ...to, room: roomAt(t, to) });
         Object.assign(t, to);
         await Store.set('things', things.map(({ pin, ...x }) => x));
         done(); show(t); say('Saved.');
       } catch (err) { save.disabled = false; say(err.stop ? err.message : 'Not saved. Moving a pin needs signal.'); }
     } });
-    $('pin').replaceChildren(el('h2', { textContent: called(t) === t.type ? t.type : `${t.type} ${t.id}` }), save,
+    $('pin').classList.remove('card');
+    $('pin').replaceChildren(title(t), save,
       el('button', { type: 'button', className: 'quiet', textContent: 'Cancel', onclick: () => { t.pin.setLatLng(from); done(); show(t); } }));
   }
 
@@ -460,7 +514,7 @@ const FarmMap = (() => {
       got = Date.now();
       await Store.set('things', things);
       const still = open && things.find(t => t.id === open.id);
-      if (!open && !aiming) $('pin').replaceChildren();
+      if (!open && !aiming && !peeking) $('pin').replaceChildren();
       if (open && !still) show(null);
       else { open = still || null; draw(); }
       if (aiming) return;

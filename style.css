@@ -36,14 +36,14 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #pin h2 { font-size: 1.25rem; color: var(--ink); }
 #pin img { width: 100%; border-radius: .75rem; display: block; margin-top: .5rem; }
 #map .pin { display: grid; place-items: center; }
-#map .pin b { display: grid; place-items: center; width: 14px; height: 14px; background: #c62828; color: #fff; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; font-size: 13px; line-height: 1; }
+#map .pin b { display: grid; place-items: center; width: 14px; height: 14px; background: #c62828; color: #fff; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; font-size: calc(13px * var(--even, 1)); line-height: 1; }
 #map .pin b:not(:empty) { width: 18px; height: 18px; }
-#map .pin.count b, #map .pin.count b:not(:empty) { position: relative; display: flex; width: auto; height: 24px; padding: 0; background: #fff; border-radius: 12px; font-size: 14px; }
+#map .pin.count b, #map .pin.count b:not(:empty) { position: relative; display: flex; width: auto; height: 24px; padding: 0; background: #fff; border-radius: 12px; font-size: calc(14px * var(--even, 1)); }
 #map .pin.count u { min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center; background: var(--dot); text-decoration: none; }
 #map .pin.count u:first-of-type { border-radius: 10px 0 0 10px; }
 #map .pin.count u:last-of-type { border-radius: 0 10px 10px 0; }
 #map .pin.count u:only-of-type { border-radius: 10px; }
-#map .pin.count i { position: absolute; top: -7px; right: -8px; width: 15px; height: 15px; display: grid; place-items: center; background: #ffd23f; color: #1d1b18; border-radius: 50%; font: 700 12px/1 system-ui, sans-serif; }
+#map .pin.count i { position: absolute; top: -7px; right: -8px; width: 15px; height: 15px; display: grid; place-items: center; background: #ffd23f; color: #1d1b18; border-radius: 50%; font: 700 calc(12px * var(--even, 1))/1 system-ui, sans-serif; }
 #map .pin.on b { width: 20px; height: 20px; background: #fff; color: #c62828; border: 4px solid #c62828; }
 #map .pin b { background: var(--dot, #c62828); }
 #map .pin.on b { background: #fff; color: var(--dot, #c62828); border-color: var(--dot, #c62828); }
@@ -51,17 +51,18 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #filters button { min-height: 2.75rem; padding: .4rem .8rem; }
 #filters button[aria-pressed=false] { opacity: .75; text-decoration: line-through; }
 #filters button[aria-pressed=true]::before { content: none; }
-#map .room { color: #1d1b18; font-size: 11px; line-height: 1.15; font-weight: 600; text-align: center; }
+#map .room { color: #1d1b18; font-size: calc(11px * var(--big, 1)); line-height: 1.15; font-weight: 600; text-align: center; }
 #map .room span { position: absolute; transform: translate(-50%, -50%); white-space: pre; }
 #map .floors { display: flex; }
 #map .floors button[aria-pressed=true] { background: #1d1b18; color: #fff; }
 #map .floors .turn:first-child { border-radius: .4rem 0 0 .4rem; }
 #map .floors .turn:last-child { border-radius: 0 .4rem .4rem 0; }
-#map .turn { min-height: 44px; padding: .4rem .8rem; background: #fff; color: #111; border: 0; border-radius: .4rem; font-size: .95rem; font-weight: 600; box-shadow: 0 1px 4px #0006; width: auto; }
-#map .name { white-space: nowrap; font-size: min(.75rem, 16px); font-weight: 600; line-height: 1.2; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
+#map .turn { min-height: 44px; padding: .4rem .8rem; background: #fff; color: #111; border: 0; border-radius: .4rem; font-size: calc(15px * var(--big, 1)); white-space: nowrap; font-weight: 600; box-shadow: 0 1px 4px #0006; width: auto; }
+#map .name { white-space: nowrap; font-size: calc(12px * var(--big, 1)); font-weight: 600; line-height: 1.2; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }
 #map .name span { display: inline-block; transform: translate(-50%, -50%); padding: 8px 5px; }
-#map .n1 { font-size: min(.875rem, 20px); font-weight: 700; }
-#map .n2 { font-size: min(.7rem, 15px); }
+#map .n1 { font-size: calc(14px * var(--big, 1)); font-weight: 700; }
+#map .probe { position: absolute; visibility: hidden; white-space: nowrap; font-size: 16px; }
+#map .n2 { font-size: calc(11.5px * var(--big, 1)); }
 .drawn #map { background: #e6eedd; }
 .drawn #map .name { color: #1d1b18; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
 .drawn #map .n2, .drawn #map .n3 { color: #4a5e3e; text-shadow: 0 0 2px #fff; }
@@ -87,3 +88,19 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 .plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
 .plan g:focus-visible { outline: none; }
 .plan g:focus-visible rect { stroke: #fff; stroke-width: 1; }
+
+/* The map fills the screen: one row of buttons, the map, and below it what was tapped. */
+.full { height: 100dvh; overflow: hidden; }
+.full main { max-width: none; height: 100dvh; padding: 0 0 env(safe-area-inset-bottom); gap: 0; grid-template: "back filters" auto "status status" auto "map map" minmax(0, 1fr) "says says" auto "pin pin" auto / auto minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+.full #mapBox { display: contents; }
+.full #back { grid-area: back; min-width: 0; margin: 8px 0 8px 8px; }
+.full #filters { grid-area: filters; flex-wrap: nowrap; overflow-x: auto; padding: 8px; scrollbar-width: none; }
+.full #back, .full #filters button { min-height: 44px; padding: 4px 12px; font-size: calc(16px * var(--big, 1)); white-space: nowrap; flex: none; }
+.full #status { grid-area: status; padding: 0 12px 8px; }
+.full #map { grid-area: map; height: auto; border-radius: 0; }
+.full #mapSays { grid-area: says; padding: 8px 12px; }
+.full #pin { grid-area: pin; max-height: 45dvh; overflow-y: auto; padding: 12px; display: flex; flex-wrap: wrap; }
+.full #pin.card { max-height: 75dvh; }
+.full #pin:empty { display: none; }
+.full #pin > * { flex: 1 1 auto; }
+.full #pin > h2, .full #pin > p, .full #pin > .photos, .full #pin > .main { flex-basis: 100%; }

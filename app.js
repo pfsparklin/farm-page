@@ -372,11 +372,12 @@ async function show() {
     if (!link) lines.push('This phone is not connected. Open your setup link.');
     else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
     else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
-    if (last?.state === 'saved') lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}, ${hour(last.at)}`);
+    if (last?.state === 'saved' && !at('map')) lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}, ${hour(last.at)}`);
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
   $('mapBox').hidden = !at('map') && !placing;
+  document.body.classList.toggle('full', !$('mapBox').hidden);   // the map fills the screen
   if (at('map')) FarmMap.show();
   $('listBox').hidden = !at('list');
   $('placeBox').hidden = !at('place');
