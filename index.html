@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#14191a">
+<title>Farm</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="home">
+    <button id="take" class="main">Take photo</button>
+  </section>
+
+  <section id="draft" hidden>
+    <div id="shots"></div>
+    <button id="more">Add photo</button>
+    <h2 id="whereLabel">Where</h2>
+    <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
+    <select id="allPlaces" aria-label="All places"></select>
+    <h2 id="kindLabel">Kind</h2>
+    <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
+    <label for="note">Notes</label>
+    <textarea id="note" rows="3" maxlength="5000"></textarea>
+    <button id="save" class="main">Save</button>
+    <button id="discard" class="quiet">Discard</button>
+  </section>
+
+  <p id="status" role="status"></p>
+
+  <details id="recentBox" hidden>
+    <summary>Recent</summary>
+    <div id="recent"></div>
+  </details>
+</main>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

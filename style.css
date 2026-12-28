@@ -1,0 +1,28 @@
+:root { color-scheme: dark; --bg: #14191a; --box: #20282a; --line: #465457; --ink: #eef2f0; --soft: #aab8b6; --go: #8fd19e; --goInk: #0c1f12; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.4 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) 1rem 3rem; display: grid; gap: 1rem; }
+section { display: grid; gap: .75rem; }
+h2, label { margin: .5rem 0 0; font-size: 1rem; font-weight: 600; color: var(--soft); }
+button, select, textarea, summary, .open { font: inherit; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: .75rem; min-height: 3rem; padding: .6rem 1rem; overflow-wrap: anywhere; }
+button, summary, select { cursor: pointer; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.main { background: var(--go); color: var(--goInk); border-color: var(--go); font-weight: 700; font-size: 1.35rem; min-height: 4.5rem; }
+#home .main { min-height: 9rem; font-size: 1.75rem; }
+.quiet { background: none; color: var(--soft); }
+textarea, select { width: 100%; }
+textarea { resize: vertical; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.choices button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+.choices button[aria-pressed=true]::before { content: "✓ "; }
+#shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .5rem; }
+#shots figure { margin: 0; display: grid; gap: .25rem; }
+#shots img { width: 100%; height: 11rem; object-fit: cover; border-radius: .75rem; background: var(--box); }
+#status { margin: 0; white-space: pre-line; }
+#status:empty { display: none; }
+summary { list-style-position: inside; }
+#recent { display: grid; gap: .5rem; padding-top: .5rem; }
+#recent details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
+#recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }

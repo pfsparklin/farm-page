@@ -1,0 +1,107 @@
+// Shared by the page and the background sender (sw.js).
+// Everything waiting to be saved lives in this phone's own storage until the server says it has it.
+const Store = (() => {
+  let opening;
+  const open = () => opening ||= new Promise((ok, no) => {
+    const r = indexedDB.open('farm-page', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('kv');                        // settings, places, the draft
+      r.result.createObjectStore('entries', { keyPath: 'id' }); // waiting and recently saved
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => { opening = null; no(r.error); };
+  });
+  const run = async (store, mode, fn) => {
+    const db = await open();
+    return new Promise((ok, no) => {
+      const t = db.transaction(store, mode, { durability: 'strict' });
+      const q = fn(t.objectStore(store));
+      t.oncomplete = () => ok(q && q.result);
+      t.onabort = t.onerror = () => no(t.error || new Error('Storage failed'));
+    });
+  };
+  return {
+    get: k => run('kv', 'readonly', s => s.get(k)),
+    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k)),
+    del: k => run('kv', 'readwrite', s => s.delete(k)),
+    entries: () => run('entries', 'readonly', s => s.getAll()),
+    entry: id => run('entries', 'readonly', s => s.get(id)),
+    putEntry: e => run('entries', 'readwrite', s => s.put(e)),
+    delEntry: id => run('entries', 'readwrite', s => s.delete(id)),
+  };
+})();
+
+const Server = {
+  async call(action, data = {}, wait = 90000) {
+    const link = await Store.get('link');
+    if (!link) throw Object.assign(new Error('Not connected'), { stop: true, code: 'link' });
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), wait);
+    try {
+      // A plain text body keeps this a "simple" request, which is the only kind Apps Script answers.
+      const res = await fetch(`https://script.google.com/macros/s/${link.server}/exec`, {
+        method: 'POST', body: JSON.stringify({ ...data, action, key: link.key }),
+        credentials: 'omit', signal: stop.signal,
+      });
+      const out = JSON.parse(await res.text());
+      if (!out.ok) throw Object.assign(new Error(out.message), { stop: out.stop, code: out.code });
+      return out;
+    } finally { clearTimeout(timer); }
+  },
+};
+
+const toBase64 = async blob => {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+  return btoa(s);
+};
+
+const Sender = {
+  // Sends everything that is waiting, oldest first. Returns how many entries still wait.
+  // The lock keeps the page and the background sender from working at the same time.
+  run: (changed = () => {}) => navigator.locks.request('send', async () => {
+    const list = (await Store.entries()).filter(e => e.state === 'waiting').sort((a, b) => a.at - b.at);
+    let left = list.length;
+    for (const { id } of list) {
+      try {
+        for (;;) {
+          const e = await Store.entry(id);              // fresh each time: it may have been deleted
+          if (!e || e.state !== 'waiting') break;
+          const i = e.photos.findIndex(p => !p.url);
+          if (i < 0) {
+            e.state = 'saved';
+            e.photos = e.photos.map(p => ({ url: p.url })); // the server has it, so free the space
+            await Store.putEntry(e);
+            changed();
+            break;
+          }
+          const p = e.photos[i];
+          const out = await Server.call('save', {
+            id: e.id, place: e.place, kind: e.kind, note: e.note, date: e.date, lat: e.lat, lng: e.lng,
+            photo: { n: i + 1, taken: p.taken, data: await toBase64(p.blob) },
+          });
+          const now = await Store.entry(id);
+          if (!now) {                                    // deleted while it was on its way
+            await Store.set('gone', [...(await Store.get('gone') || []), id]);
+            break;
+          }
+          now.photos[i].url = out.url;
+          await Store.putEntry(now);
+        }
+        left--;
+      } catch (err) {
+        if (!err.stop) return left;                      // no signal, or Google is busy: try again later
+        if (err.code === 'key' || err.code === 'link') { await Store.set('trouble', err.code); changed(); return left; }
+        const e = await Store.entry(id);                 // this one entry has a problem: keep it, go on
+        if (e) { e.state = 'stuck'; e.why = err.message; await Store.putEntry(e); changed(); }
+        left--;
+      }
+    }
+    for (const id of await Store.get('gone') || []) {
+      try { await Server.call('remove', { id }); } catch (err) { if (!err.stop) return left + 1; }
+      await Store.set('gone', (await Store.get('gone')).filter(x => x !== id));
+    }
+    return left;
+  }),
+};
