@@ -121,7 +121,7 @@ const Places = (() => {
     box.replaceChildren(
       ...(floors.length ? plan(id, floors[0]) : []),
       el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
-      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => { aim = { place: id, rooms: room ? [room] : [] }; $('camera').click(); } }),
+      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => newReport('blank', { place: id, rooms: room ? [room] : [] }) }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
       ...(open.length ? [] : line('Nothing open here')),
       ...open.slice(0, SHOWN).map(j => { const d = job(j, room); d.className = 'todo'; return d; }),

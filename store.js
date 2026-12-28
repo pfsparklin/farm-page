@@ -58,6 +58,8 @@ const toBase64 = async blob => {
   return btoa(s);
 };
 
+const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap });
+
 const Sender = {
   // Sends everything that is waiting, oldest first. Returns how many entries still wait.
   // The lock keeps the page and the background sender from working at the same time.
@@ -70,6 +72,13 @@ const Sender = {
           const e = await Store.entry(id);              // fresh each time: it may have been deleted
           if (!e || e.state !== 'waiting') break;
           const i = e.photos.findIndex(p => !p.url);
+          if (i < 0 && !e.photos.length && !e.logged) {    // only words
+            const out = await Server.call('save', body(e));
+            const now = await Store.entry(id);
+            if (now) await Store.putEntry({ ...now, logged: true, thing: out.thing });
+            else { await Store.set('gone', [...(await Store.get('gone') || []), id]); break; }
+            continue;
+          }
           if (i < 0) {
             e.state = 'saved';
             e.photos = e.photos.map(p => ({ url: p.url })); // the server has it, so free the space
@@ -78,8 +87,7 @@ const Sender = {
             break;
           }
           const p = e.photos[i];
-          const out = await Server.call('save', {
-            id: e.id, place: e.place, room: e.room || '', kind: e.kind, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap,
+          const out = await Server.call('save', { ...body(e),
             photo: { n: i + 1, taken: p.taken, data: await toBase64(p.blob) },
           });
           const now = await Store.entry(id);

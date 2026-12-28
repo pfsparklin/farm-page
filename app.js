@@ -1,6 +1,22 @@
 const $ = id => document.getElementById(id);
-const KINDS = ['Photo', 'Problem', 'Work done', 'Outlet'];   // Outlet needs the server that knows spots
-const STEPS = ['Place in room', 'Close up of tank', 'Close up of label'];   // the photos of an extinguisher
+const RANKS = ['High', 'Medium', 'Low'];
+// Every type of report: what the log calls it, how urgent it starts, and the photos it asks for. To add one, add a line.
+// All but the first and the last are also in the menu, ready-made. "needs" is what the server must know for it.
+const REPORTS = {
+  blank: { name: 'Something to fix', kind: 'Problem', steps: [] },
+  extinguisher: { name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
+  water: { name: 'Water or leak', kind: 'Problem', rank: 'High', steps: ['Where the water is', 'Where it comes in', 'The same spot outside'] },
+  broken: { name: 'Broken or damaged', kind: 'Problem', steps: ['The whole thing', 'Close up'] },
+  fence: { name: 'Fence or gate', kind: 'Problem', steps: ['The whole stretch', 'Close up'] },
+  tree: { name: 'Tree or branch down', kind: 'Problem', steps: ['The whole tree', 'What it blocks'] },
+  road: { name: 'Road or gravel', kind: 'Problem', steps: ['The stretch of road', 'Close up'] },
+  animal: { name: 'Animal', kind: 'Problem', rank: 'High', steps: ['The animal', 'Close up'] },
+  low: { name: 'Running low', kind: 'Problem', rank: 'Low', steps: ['What is left'] },
+  outlet: { name: 'Outlet or switch', kind: 'Outlet', needs: 'spot', steps: ['The wall it is on', 'Close up'] },
+  done: { name: 'Work done', kind: 'Work done', steps: ['Before', 'After'] },
+  note: { name: 'Just a note', kind: 'Photo', steps: [] },
+};
+const usable = () => Object.keys(REPORTS).filter(k => !REPORTS[k].needs || can.includes(REPORTS[k].needs));
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
@@ -25,7 +41,7 @@ function findSpot() {
   if (watching !== null || !navigator.geolocation) return;
   watching = navigator.geolocation.watchPosition(p => {
     spot = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
-    if (draft && !draft.place && !$('draft').hidden) { if (draft.guided) draft.place = guessPlace(); showPlaces(); }
+    if (draft && !draft.place && !$('draft').hidden) { fillPlace(); showPlaces(); }
   }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
 }
 function stopSpot() {
@@ -49,14 +65,45 @@ async function shrink(file) {
   throw new Error('That file is not a photo this page can read.');
 }
 
-const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: now.getTime(), date: day(now), place: null, also: [], rooms: [], kind: 'Photo', note: '', photos: [], ...more }; };
+// "auto" lists what was filled in for them: it shows in green until they change it. "step" is the photo it asks for now,
+// past the last one it takes any photo, and null is the form.
+const fresh = (more = {}) => {
+  const now = new Date(), { kind, rank = 'Medium' } = REPORTS[more.report || 'blank'];
+  return { id: hex(4), at: now.getTime(), date: day(now), report: 'blank', place: null, also: [], rooms: [], kind, rank, note: '', photos: [], step: null, seen: 0,
+    auto: ['kind', 'rank', ...(more.place ? ['place'] : []), ...(more.rooms?.length ? ['room'] : [])], ...more };
+};
 const start = more => { reopened = ''; placing = false; typing = false; $('other').value = ''; return fresh(more); };
+const steps = () => REPORTS[draft.report].steps;
+/** Another type for the report that is open: it fills in what it knows, but never over their own pick. */
+function retype(report) {
+  Object.assign(draft, { report, kind: REPORTS[report].kind });
+  if (draft.auto.includes('rank')) draft.rank = REPORTS[report].rank || 'Medium';
+  for (const p of draft.photos) delete p.step;
+  mine('kind');
+  keepDraft();
+  showKinds(); showShots(); showPlaces();
+}
+/** Opens a report with the camera on. */
+async function newReport(report, at = {}) {
+  if (draft || busy) return;
+  draft = start({ report, ...at, step: 0 });
+  note = '';
+  history.pushState({ ...view, entry: true }, '');         // so the phone's back button leaves the report, not the app
+  findSpot();
+  await show();
+  scrollTo(0, 0);
+}
+/** Takes that step back out again, once the report is saved or thrown away. */
+function leave() {
+  if (!history.state?.entry) return;
+  left = true;
+  history.back();
+}
 async function addPhoto(file) {
   const now = new Date();
   const photo = { blob: file, taken: `${day(now)} ${clock(now)}` };     // shown and kept as it is; made smaller meanwhile
-  draft ||= start(aim ? { ...aim, kind: 'Problem' } : {});
-  aim = null;
-  if (snapping()) {
+  draft ||= start();
+  if (snapping() && draft.step < steps().length) {
     photo.step = draft.step;
     draft.photos = [...draft.photos.filter(p => p.step !== photo.step), photo].sort((a, b) => (a.step ?? 99) - (b.step ?? 99));   // extra photos come last
     nextStep();
@@ -71,40 +118,69 @@ async function addPhoto(file) {
     catch (err) {
       mine.photos = mine.photos.filter(p => p !== photo);
       if (draft !== mine) return;
-      if (!mine.guided && !mine.photos.length) await drop(); else { if (photo.step !== undefined) mine.step = photo.step; await keepDraft(); await show(); }
+      if (photo.step !== undefined) mine.step = photo.step;
+      await keepDraft();
+      await show();
       say(err.message);
     }
   });
 }
 let shrinking = Promise.resolve();       // Save waits for this
-let aim = null;                         // the place a report was started from
-$('take').onclick = () => { aim = null; $('camera').click(); };
-const more = el('button', { id: 'more', type: 'button', textContent: '+', ariaLabel: 'Add photo', onclick: () => $('take').click() });
+const more = el('button', { id: 'more', type: 'button', textContent: '+', ariaLabel: 'Add photos', onclick: () => { draft.step = steps().length; show(); scrollTo(0, 0); } });
 $('camera').onchange = async () => {
   const file = $('camera').files[0];
   $('camera').value = '';
   if (file) await addPhoto(file).catch(err => say(err.message));
 };
-
-// ---------- an extinguisher: three photos in a row, with the camera inside the page ----------
-let film = null, filming = null;       // the camera while it is on; the promise while it starts
-const snapping = () => !!draft?.guided && draft.step !== null;
-
-$('unit').onclick = async () => {
-  draft = start({ kind: 'Extinguisher', guided: true, step: 0, seen: 0 });
-  findSpot();
-  await show();
+// Photos somebody texted or emailed: picked from the phone, several at once.
+$('gallery').onclick = () => $('album').click();
+$('album').onchange = async () => {
+  const files = [...$('album').files];
+  $('album').value = '';
+  if (!files.length || !draft) return;
+  for (const file of files) await addPhoto(file).catch(err => say(err.message));
+  if (snapping() && draft.step >= steps().length) await toForm();
 };
-function nextStep() {                  // after a retake, go straight back to the three photos
-  draft.seen = Math.max(draft.seen, draft.step + 1);
-  draft.step = draft.seen < STEPS.length ? draft.seen : null;
-  if (draft.step === null && !draft.place) draft.place = guessPlace();
+/** From the camera to the form. */
+async function toForm() {
+  draft.step = null;
+  fillPlace();
+  await keepDraft();
+  await show();
   scrollTo(0, 0);
 }
-/** The building we are in, or null when two are about equally close. Going round one building, it stays with that one. */
+/** Something shared to this app from Messages or Mail opens as a report. It waits while another one is open. */
+async function takeShared() {
+  const got = !draft && await Store.get('shared');
+  if (!got) return;
+  await Store.del('shared');
+  draft = start({ note: got.text.slice(0, 5000) });
+  await keepDraft();
+  for (const file of got.files) await addPhoto(file).catch(err => say(err.message));
+  findSpot();
+  await show();
+}
+
+// ---------- the camera inside the page: the photos a ready-made report asks for, then as many as they like ----------
+let film = null, filming = null;       // the camera while it is on; the promise while it starts
+const snapping = () => !!draft && draft.step !== null;
+
+function nextStep() {                  // after a retake, go straight back to the form
+  draft.seen = Math.max(draft.seen, draft.step + 1);
+  draft.step = draft.seen < steps().length ? draft.seen : null;
+  if (draft.step === null) fillPlace();
+  scrollTo(0, 0);
+}
+function fillPlace() {
+  if (draft.place || !(draft.place = guessPlace())) return;
+  draft.auto.push('place');
+}
+/** The paddock or field we stand in, else the building we are in, or null when two are about equally close. Going round one building, it stays with that one. */
 function guessPlace() {
   const here = freshSpot();
   if (!here || here.acc > GOOD_FIX) return null;
+  const field = here.acc <= 25 && !['Extinguisher', 'Outlet'].includes(draft.kind) && FarmMap.under(here);
+  if (field) return field;
   const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
   const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
   const same = last && Date.now() - last.at < 3600000 && near.find(n => n.id === last.place);
@@ -150,39 +226,50 @@ $('snap').onclick = async () => {
   try { await addPhoto(await snap()); } catch (err) { say(err.message); }
   finally { busy = false; $('snap').disabled = false; }
 };
-$('skip').onclick = async () => {
+$('skip').onclick = async () => {        // past this photo, or on to the form
+  if (busy) return;
   nextStep();
-  if (draft.step === null && !draft.photos.length) return drop();
   await keepDraft();
   await show();
+  if (draft && !snapping() && !draft.photos.length && draft.place) $('note').focus();   // no photo: straight to the words
 };
-$('cancel').onclick = async () => {      // stops a retake; before that, it throws the photos away
-  if (draft.seen >= STEPS.length) { draft.step = null; return show(); }
-  if (!busy) drop();
+$('cancel').onclick = async () => {      // stops a retake; before the form was there, it throws the report away
+  if (busy) return;
+  if (shown === draft.id) { draft.step = null; return show(); }
+  drop();
 };
 async function showSnap() {
-  $('snapTitle').textContent = STEPS[draft.step];
-  $('snapCount').textContent = `Photo ${draft.step + 1} of ${STEPS.length}`;
-  $('skip').hidden = !!draft.photos.find(p => p.step === draft.step);
+  const { name } = REPORTS[draft.report], all = steps(), extra = draft.step >= all.length, n = draft.photos.length;
+  $('snapTitle').textContent = extra ? n ? 'More photos' : 'Take photos' : all[draft.step];
+  $('snapCount').textContent = extra ? draft.report === 'blank' ? 'New report' : name : `${name}, photo ${draft.step + 1} of ${all.length}`;
+  $('skip').textContent = extra ? n ? 'Next' : 'No photo' : 'Skip';
+  $('skip').hidden = !!draft.photos.find(p => p.step !== undefined && p.step === draft.step);
+  pictures($('taken'), draft.photos.slice(-4).map(p => el('img', { alt: '', src: URL.createObjectURL(p.blob) })));
   await openCamera();
   $('film').play().catch(() => {});
 }
 const keepDraft = () => Store.set('draft', draft);
+function pictures(into, list) {
+  into.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+  into.replaceChildren(...list);
+}
 
 // ---------- filling it in ----------
 // Places and rooms work the same: tap one and the others go away. Change brings them back, Add another keeps both.
 let reopened = '', typing = false;       // the list that Change or Add another opened again; "Something else" is open
+const mine = what => { draft.auto = draft.auto.filter(x => x !== what); };   // changed by hand: no longer filled in for them
 const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
 
-/** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. */
+/** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. On one that was filled in for them, the first tap says yes. */
 function choices(name, all, picked, set) {
-  const fold = $(name).closest('details'), adding = reopened === name;
-  const put = list => { reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); fold.open = !list.length; if (note === 'Pick a place.') say(''); };
+  const fold = $(name).closest('details'), adding = reopened === name, filled = draft.auto.includes(name === 'where' ? 'place' : 'room');
+  const put = list => { mine(name === 'where' ? 'place' : 'room'); reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); fold.open = !list.length; if (note === 'Pick a place.') say(''); };
   $(name).replaceChildren(
     ...[...picked, ...all.filter(x => !picked.includes(x))].map(x => button(name === 'where' ? placeName(x) : x,
-      () => put(picked.includes(x) ? picked.filter(y => y !== x) : adding ? [...picked, x] : [x]), { ariaPressed: String(picked.includes(x)) })),
+      () => put(filled && picked.includes(x) ? picked : picked.includes(x) ? picked.filter(y => y !== x) : adding ? [...picked, x] : [x]), { ariaPressed: String(picked.includes(x)) })),
     ...(picked.length && !adding ? [button('Add another', () => { reopened = name; showPlaces(); }, { className: 'quiet' })] : []));
   $(name + 'Now').textContent = picked.map(x => name === 'where' ? placeName(x) : x).join(', ') || (name === 'where' ? 'Pick a place' : 'Pick a room');
+  $(name + 'Now').classList.toggle('auto', picked.length > 0 && draft.auto.includes('place') && (name === 'where' || draft.auto.includes('room')));
   return { open: true, put };
 }
 
@@ -197,6 +284,7 @@ $('tapSpot').onclick = async () => {
     placing = false;
     if (!left) { left = true; history.back(); }
     if (got) {
+      mine('place');
       if (got.place && got.place !== draft.place) { draft.place = got.place; draft.also = []; draft.rooms = []; }
       if (got.room && !draft.rooms.includes(got.room)) draft.rooms = [got.room];
       draft.tap = got.at;
@@ -214,7 +302,7 @@ function showPlaces() {
   const order = here
     ? places.filter(p => p.lat !== null && p.type !== 'Area').map(p => [metres(here, p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])
     : [...used.map(id => places.find(p => p.id === id)).filter(Boolean), ...places.filter(p => !used.includes(p.id))];
-  const top = order.filter(p => !draft.guided || !here || p.type === 'Building').slice(0, draft.guided ? 4 : NEAR).map(p => p.id);
+  const unit = draft.kind === 'Extinguisher', top = order.filter(p => !unit || !here || p.type === 'Building').slice(0, unit ? 4 : NEAR).map(p => p.id);
   const where = choices('where', top, pickedPlaces(), ([first = null, ...rest]) => {
     if (first !== draft.place) { draft.rooms = []; draft.tap = null; }
     draft.place = first;
@@ -247,23 +335,29 @@ function written() {
   const rooms = typed && !$('otherBox').hidden ? [...draft.rooms, typed] : draft.rooms;
   const [first = '', ...more] = [...rooms].sort((a, b) => known.includes(b) - known.includes(a));
   const room = known.includes(first) ? first : '', also = [...more, ...(draft.also || []).map(placeName)];
-  const text = (first && !room ? first + ': ' : '') + draft.note.trim();
+  const { name, kind } = REPORTS[draft.report], type = kind === 'Problem' && draft.report !== 'blank' ? name : '';   // the job says what type it is
+  const text = [type, first && !room ? first : '', draft.note.trim()].filter(Boolean).join(': ');
   return { room, note: [text.replace(/([^.!?:])$/, also.length ? '$1.' : '$1'), also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
 }
-$('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
+$('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.startsWith('Add a')) say(''); };
 
+/** One line that opens a few choices. */
+function pick(name, all, now, says, set) {
+  $(name + 'Now').textContent = says(now);
+  $(name + 'Now').classList.toggle('auto', draft.auto.includes(name));
+  $(name).replaceChildren(...all.map(x => button(says(x), () => { set(x); $(name + 'Box').open = false; }, { ariaPressed: String(x === now) })));
+}
 function showKinds() {
-  $('kindBox').hidden = !!draft.guided;
-  $('kind').replaceChildren(...KINDS.filter(k => k !== 'Outlet' || can.includes('spot')).map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
-    onclick: () => { draft.kind = k; keepDraft(); showKinds(); $('kindBox').open = false; } })));
-  $('kindNow').textContent = draft.kind;
+  $('rankBox').hidden = draft.kind !== 'Problem' || !can.includes('report');
+  pick('kind', usable(), draft.report, k => REPORTS[k].name, retype);
+  pick('rank', RANKS, draft.rank, x => x, x => { draft.rank = x; mine('rank'); keepDraft(); showKinds(); });
 }
 function showShots() {
-  $('shots').className = draft.guided ? 'three' : '';
-  document.querySelectorAll('#shots img').forEach(i => URL.revokeObjectURL(i.src));
-  $('shots').replaceChildren(...draft.photos.map((p, i) => el('figure', {},
-    el('img', { src: URL.createObjectURL(p.blob), alt: STEPS[p.step] || `Photo ${i + 1}` }),
-    ...(p.step !== undefined ? [el('button', { className: 'quiet', type: 'button', textContent: 'Retake', onclick: () => { draft.step = p.step; show(); } })] : draft.photos.length > 1 ? [el('button', { className: 'quiet', type: 'button', textContent: 'Remove', onclick: async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); } })] : []))), more);
+  const asked = steps();
+  $('draftName').textContent = draft.report === 'blank' ? 'New report' : REPORTS[draft.report].name;
+  pictures($('shots'), [...draft.photos.map((p, i) => el('figure', {},
+    el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || `Photo ${i + 1}` }),
+    p.step !== undefined ? button('Retake', () => { draft.step = p.step; show(); }, { className: 'quiet' }) : button('Remove', async () => { draft.photos.splice(i, 1); await keepDraft(); showShots(); }, { className: 'quiet' }))), more]);
 }
 
 $('save').onclick = async () => {
@@ -273,36 +367,48 @@ $('save').onclick = async () => {
   $('save').textContent = 'Saving';
   try {
     await shrinking;
-    if (!draft?.photos.length) return;
-    const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
-    const e = { ...draft, ...written(), lat: draft.tap ? draft.tap.lat : ok ? here.lat : null, lng: draft.tap ? draft.tap.lng : ok ? here.lng : null, state: 'waiting' };
-    if (e.guided) localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
+    if (!draft) return;
+    if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
+    if (!draft.photos.length && !(can.includes('report') && draft.note.trim())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
+    if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
+    const words = written(), here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
+    // Something to fix, or an outlet, gets a pin even when nobody tapped the map: in its room, or where the phone is.
+    const pin = draft.tap || (['Problem', 'Outlet'].includes(draft.kind) && can.includes('spot') ? FarmMap.spotFor(draft.place, words.room, ok ? here : null) : null);
+    const at = pin || (ok ? here : { lat: null, lng: null });
+    const e = { ...draft, ...words, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting' };
+    if (e.kind === 'Extinguisher') localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
     await Store.putEntry(e);
     await Store.del('draft');
     localStorage.setItem('used', JSON.stringify([e.place, ...JSON.parse(localStorage.getItem('used') || '[]').filter(x => x !== e.place)].slice(0, NEAR)));
     draft = null;
+    note = '';
     lastSaved = e.id;
     stopSpot();
+    leave();
     show();
     scrollTo(0, 0);
     send();
+    takeShared();
   } catch { say('The phone could not keep this entry. It may be out of space. Nothing was lost: try Save again.'); }
   finally { busy = false; $('save').textContent = 'Save'; }
 };
 /** Throws the open entry away. Its photos stay on the phone for a while, so one tap brings them back. */
 async function drop() {
-  if (draft?.photos.length) await Store.set('dropped', { draft, at: Date.now() });
+  if (draft?.photos.length || draft?.note.trim()) await Store.set('dropped', { draft: { ...draft, step: null }, at: Date.now() });
   draft = null;
+  leave();
   await Store.del('draft');
   stopSpot();
   note = '';
   await show();
+  await takeShared();
 }
 $('discard').onclick = () => { if (!busy) drop(); };
 $('undo').onclick = async () => {
   const old = await Store.get('dropped');
   if (!old || draft) return;
-  draft = old.draft;
+  draft = { ...start(), ...old.draft };
+  history.pushState({ ...view, entry: true }, '');
   await keepDraft();
   await Store.del('dropped');
   findSpot();
@@ -322,13 +428,15 @@ setInterval(async () => { if (!document.hidden && await unfinished()) send(); },
 addEventListener('online', send);
 
 // ---------- moving around ----------
-let view = history.state || { name: 'home' };            // home, map, list, or one place (and maybe one of its rooms)
+// home (the whole farm), map (closer in), ready, list, recent, feedback, or one place (and maybe one of its rooms)
+let view = history.state || { name: 'home' };
+if (view.name === 'map') history.replaceState(view = { name: 'home' }, '');   // the map always opens on the whole farm
 function go(to) {
   view = to;
   history.pushState(to, '');
   note = '';
   said = false;
-  $('feedbackBox').open = false;
+  $('feedbackBox').open = to.name === 'feedback';
   show(true);
   scrollTo(0, 0);
   show();
@@ -336,7 +444,12 @@ function go(to) {
 addEventListener('popstate', e => {
   if (left) { left = false; return; }
   if (placing) { left = true; FarmMap.cancel(); left = false; return; }
-  if (draft) { history.pushState(view, ''); return; }    // an unfinished entry stays until it is saved or discarded
+  if (draft) {
+    if (shown !== draft.id && !draft.photos.length) return drop();   // nothing in it yet: back out
+    if (snapping() && shown === draft.id) { draft.step = null; show(); }   // from the camera to the form
+    history.pushState({ ...view, entry: true }, '');       // an unfinished report stays until it is saved or discarded
+    return;
+  }
   view = e.state || { name: 'home' };
   note = '';
   show(true);
@@ -344,20 +457,49 @@ addEventListener('popstate', e => {
   show();
 });
 $('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
-$('goMap').onclick = () => go({ name: 'map' });
-$('placesFold').ontoggle = () => { if ($('placesFold').open) Places.list(); };
+
+// ---------- the button and the menu ----------
+for (const [id, to] of [['goReady', 'ready'], ['goList', 'list'], ['goRecent', 'recent'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
+$('goNew').onclick = () => { FarmMap.menu(false); newReport('blank'); };
+const showReady = () => $('ready').replaceChildren(...usable().filter(k => k !== 'blank' && k !== 'note').map(k =>
+  el('button', { type: 'button', className: 'line', onclick: () => { history.replaceState(view = { name: 'home' }, ''); newReport(k); } }, el('span', { textContent: REPORTS[k].name }), el('small', { textContent: REPORTS[k].steps.join(', ') }))));
+{
+  // The round button slides wherever it is out of the way. Its spot is kept as a part of the screen, so it fits when the phone is turned.
+  const take = $('take'), SIZE = 44, EDGE = 8, clamp = (v, most) => Math.max(EDGE, Math.min(most - SIZE - EDGE, v));
+  let at = JSON.parse(localStorage.getItem('takeAt') || 'null') || [.94, .8], from = null, slid = 0;
+  const put = () => { take.style.left = clamp(at[0] * innerWidth - SIZE / 2, innerWidth) + 'px'; take.style.top = clamp(at[1] * innerHeight - SIZE / 2, innerHeight) + 'px'; };
+  put();
+  addEventListener('resize', put);
+  take.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, at, moves: false }; take.setPointerCapture(e.pointerId); });
+  take.addEventListener('pointermove', e => {
+    if (!from || !document.body.classList.contains('full')) return;
+    const x = e.clientX - from.x, y = e.clientY - from.y;
+    if (!from.moves && Math.hypot(x, y) < 10) return;
+    from.moves = true;
+    const box = [clamp(from.at[0] * innerWidth - SIZE / 2, innerWidth), clamp(from.at[1] * innerHeight - SIZE / 2, innerHeight)];
+    at = [(clamp(box[0] + x, innerWidth) + SIZE / 2) / innerWidth, (clamp(box[1] + y, innerHeight) + SIZE / 2) / innerHeight];
+    put();
+  });
+  for (const kind of ['pointerup', 'pointercancel']) take.addEventListener(kind, () => {
+    if (from?.moves) { slid = Date.now(); localStorage.setItem('takeAt', JSON.stringify(at)); }
+    from = null;
+  });
+  take.onclick = () => { if (Date.now() - slid > 300) newReport('blank', FarmMap.looking()); };
+}
 
 // ---------- staying up to date ----------
 // A new version shows by itself: on opening or coming back, and else as soon as the front page has been left alone for a moment.
 // Never under a finger, an open entry, or a photo on its way.
 let newest = null, arrived = false, touched = 0, picking = false;
-const resting = () => view.name === 'home' && Date.now() - touched > 3000 && !document.querySelector('main details[open]');
+const resting = () => view.name === 'home' && Date.now() - touched > 3000 && $('views').hidden && !$('pin').childElementCount;
 const renew = () => { if (arrived && !picking && !draft && !busy && !document.hidden && (!touched || resting())) { arrived = false; location.reload(); } };
 for (const kind of ['pointerdown', 'pointermove', 'keydown']) addEventListener(kind, () => { touched = Date.now(); }, true);
 setInterval(renew, 1000);
 setInterval(() => { if (!document.hidden) newest?.update().catch(() => {}); }, 120000);
-$('camera').addEventListener('click', () => { picking = true; touched = Date.now(); });
-for (const kind of ['change', 'cancel']) $('camera').addEventListener(kind, () => { picking = false; });
+for (const id of ['camera', 'album']) {
+  $(id).addEventListener('click', () => { picking = true; touched = Date.now(); });
+  for (const kind of ['change', 'cancel']) $(id).addEventListener(kind, () => { picking = false; });
+}
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { arrived = true; renew(); });
 setInterval(() => { if (!document.hidden) begin(); }, 300000);   // left open: the newest jobs every five minutes
 
@@ -370,13 +512,13 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   closeCamera();
-  if (!draft && view.name !== 'map') stopSpot();
+  if (!draft && !document.body.classList.contains('full')) stopSpot();
 });
 navigator.serviceWorker?.addEventListener('message', refresh);
 const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length || (await Store.get('said') || []).length;
 
 // ---------- feedback, about whatever is on the screen ----------
-const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Front';
+const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Fieldbook';
 $('words').value = localStorage.getItem('words') || '';    // half-written words survive a closed page
 $('words').oninput = e => { localStorage.setItem('words', e.target.value); $('wordsSay').textContent = ''; };
 $('sendWords').onclick = async () => {
@@ -385,7 +527,7 @@ $('sendWords').onclick = async () => {
   await Store.set('said', [...(await Store.get('said') || []), { id: hex(4), date: day(new Date()), about: about(), text }]);
   $('words').value = '';
   localStorage.removeItem('words');
-  $('feedbackBox').open = false;
+  $('feedbackBox').open = view.name === 'feedback';
   said = true;
   await saying();
   send();
@@ -410,12 +552,23 @@ async function show(now) {
   const { entries, trouble, link, dropped } = have;
   const ready = link && places.length;
   const at = name => !draft && ready && view.name === name;
-  $('home').hidden = !at('home');
-  $('placesFold').hidden = !can.includes('work');
+  const front = at('home') || at('map'), full = front && can.includes('map') || placing;
+  $('home').hidden = !front;
+  $('name').hidden = !at('home');
   $('back').hidden = !!draft || !ready || view.name === 'home';
-  $('version').hidden = !at('home');
-  $('unit').hidden = !can.includes('extinguisher');
-  $('undo').hidden = !(at('home') && dropped && Date.now() - dropped.at < 600000);
+  $('goList').hidden = !can.includes('work');
+  $('goRecent').hidden = !entries.length;
+  $('goFeedback').hidden = !can.includes('feedback');
+  $('goPhones').hidden = !can.includes('phones');
+  $('mapFold').hidden = !full;
+  if (!full) $('views').hidden = !front;                   // with no map, the menu is simply the page
+  else if (!document.body.classList.contains('full')) $('views').hidden = true;
+  // A discarded report can come back: for a minute with a button on the map, and then for a while longer from the menu.
+  const gone = dropped ? Date.now() - dropped.at : Infinity;
+  $('undo').hidden = !(front && gone < 600000);
+  $(gone < 60000 ? 'says' : 'views').append($('undo'));
+  $('views').append($('version'));
+  if (gone < 60000) setTimeout(refresh, 61000 - gone);
   $('draft').hidden = !draft || snapping() || placing;
   $('snapBox').hidden = !snapping();
   if (!snapping()) closeCamera();
@@ -424,7 +577,7 @@ async function show(now) {
     showSnap();
   } else if (draft) {
     showShots(); showPlaces(); showKinds();
-    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place; $('roomBox').open = $('kindBox').open = false; }
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place; $('roomBox').open = $('kindBox').open = $('rankBox').open = false; }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('status').textContent = note;
   } else {
@@ -435,19 +588,25 @@ async function show(now) {
     if (!link) lines.push('This phone is not connected. Open your setup link.');
     else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
     else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
-    if (last?.state === 'saved' && !at('map')) lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}, ${hour(last.at)}`);
+    if (last?.state === 'saved' && !last.told) { last.told = true; setTimeout(() => { if (lastSaved === last.id) { lastSaved = null; refresh(); } }, 10000); }   // it has been said for long enough
+    if (last?.state === 'saved' && (front || at('place'))) lines.push(`Saved. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}`);
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
-  const full = at('map') || placing, front = !full && at('home') && can.includes('map');
-  $('mapBox').hidden = !full && !front;
+  $('mapBox').hidden = !full;
   document.body.classList.toggle('full', full);            // the map fills the screen
-  document.body.classList.toggle('front', front);          // the same map, on top of the front page
+  document.body.classList.toggle('front', at('home'));     // and shows the whole farm
+  $('readyBox').hidden = !at('ready');
+  $('listPage').hidden = !at('list');
+  $('phonesBox').hidden = !at('phones');
+  if (at('phones') && !now) showPhones();
   $('placeBox').hidden = !at('place');
-  $('feedbackBox').hidden = !can.includes('feedback') || !(at('home') || at('place'));
-  $('recentBox').hidden = !at('home') && ready || !!draft || !entries.length;
-  if (at('map')) FarmMap.show();                           // now that everything else has made room for it
-  else if (front) FarmMap.front();
+  $('feedbackBox').hidden = !can.includes('feedback') || !(at('feedback') || at('place'));
+  if (at('feedback')) $('feedbackBox').open = true;
+  $('recentBox').hidden = !(at('recent') || (!ready && !draft && entries.length));
+  if (full && !placing) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
+  if (at('ready')) showReady();
+  if (at('list')) Places.list();
   if (at('place')) Places.page(view, entries);
   await saying();
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
@@ -474,10 +633,28 @@ async function remove(e, button) {
   send();
 }
 
+// ---------- phones that are connected, for the owner only ----------
+async function showPhones() {
+  if (!$('phones').childElementCount) $('phones').textContent = 'Getting the list.';
+  try {
+    const { phones } = await Server.call('phones');
+    $('phones').replaceChildren(...phones.map(x => el('details', {}, el('summary', { textContent: [x.who, x.kind].filter(Boolean).join(', ') + (x.mine ? ' (this one)' : '') }),
+      el('p', { textContent: x.at > 1e6 ? `Connected ${day(new Date(x.at))}` : 'Connected' }),
+      ...(x.mine ? [] : [el('button', { type: 'button', textContent: 'Cut off this phone', onclick: async e => {
+        if (e.target.textContent !== 'Yes, cut it off') { e.target.textContent = 'Yes, cut it off'; return; }
+        try { await Server.call('cut', { id: x.id }); await showPhones(); } catch (err) { e.target.textContent = err.stop ? err.message : 'No answer. Try again.'; }
+      } })]))));
+  } catch (err) { $('phones').textContent = err.stop ? err.message : 'This needs signal.'; }
+}
+const kindOfPhone = () => /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
+
 // ---------- starting ----------
 async function connect() {
-  const m = location.hash.match(/s=([\w-]{20,})(?:&i=([0-9a-f]{32}))?/);
-  if (m) {
+  const m = location.hash.match(/s=([\w-]{20,})(?:&i=([0-9a-f]{32}))?(?:&k=([0-9a-f]{32}))?/);
+  if (m?.[3]) {                                            // brought along from the page's old address, already connected
+    if (!await Store.get('link')) await Store.set('link', { server: m[1], key: m[3], connected: true });
+    history.replaceState(null, '', location.pathname);
+  } else if (m) {
     const link = await Store.get('link');
     // Same link again: keep the key, so a reply lost to weak signal can't lock this phone out.
     if (!link || link.server !== m[1] || await Store.get('trouble')) {
@@ -494,9 +671,10 @@ const begin = () => beginning ||= (async () => {
   const link = await Store.get('link');
   if (!link) return;
   try {
-    const out = await Server.call(link.connected ? 'places' : 'connect', link.connected ? {} : { code: link.code }, 45000);
+    const out = await Server.call(link.connected ? 'places' : 'connect', link.connected ? {} : { code: link.code, kind: kindOfPhone() }, 45000);
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
+    if (can.includes('report') && localStorage.getItem('copied') !== day(new Date())) Server.call('backup', {}, 120000).then(() => localStorage.setItem('copied', day(new Date())), () => {});   // the first phone of the day has the sheets copied
     Places.refresh();
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
@@ -515,10 +693,14 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
   places = await Store.get('places') || [];
   can = await Store.get('can') || [];
   draft = await Store.get('draft') || null;
-  if (draft) draft.rooms ||= draft.room ? [draft.room] : [];   // begun on the version before this one
+  if (draft) {                                             // maybe begun on a version before this one
+    draft.rooms ||= draft.room ? [draft.room] : [];
+    draft = { ...fresh(), report: draft.guided ? 'extinguisher' : { 'Work done': 'done', Outlet: 'outlet', Photo: 'note' }[draft.kind] || 'blank', auto: [], ...draft, step: draft.step ?? null };
+  }
   await Places.load();
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
+  await takeShared();
   navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).then(r => { newest = r; }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   begin();
