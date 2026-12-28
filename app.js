@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const KINDS = ['Photo', 'Problem', 'Work done'];
+const KINDS = ['Photo', 'Problem', 'Work done', 'Outlet'];   // Outlet needs the server that knows spots
 const STEPS = ['Place in room', 'Close up of tank', 'Close up of label'];   // the photos of an extinguisher
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
@@ -50,7 +50,7 @@ async function shrink(file) {
 }
 
 const fresh = (more = {}) => { const now = new Date(); return { id: hex(4), at: now.getTime(), date: day(now), place: null, also: [], rooms: [], kind: 'Photo', note: '', photos: [], ...more }; };
-const start = more => { reopened = ''; typing = false; $('other').value = ''; return fresh(more); };
+const start = more => { reopened = ''; placing = false; typing = false; $('other').value = ''; return fresh(more); };
 async function addPhoto(file) {
   const now = new Date();
   const photo = { blob: await shrink(file), taken: `${day(now)} ${clock(now)}` };
@@ -174,6 +174,27 @@ function choices(name, all, picked, set) {
   return { open, put };
 }
 
+// Tapping the spot on the map fills in the place and the room too.
+let placing = false, left = false;        // left: the step back of the map is taken
+$('tapSpot').onclick = async () => {
+  placing = true;
+  history.pushState(view, '');                           // so the phone's back button returns to the entry
+  await show();
+  scrollTo(0, 0);
+  FarmMap.aim(draft, async got => {
+    placing = false;
+    if (!left) { left = true; history.back(); }
+    if (got) {
+      if (got.place && got.place !== draft.place) { draft.place = got.place; draft.also = []; draft.rooms = []; }
+      if (got.room && !draft.rooms.includes(got.room)) draft.rooms = [got.room];
+      draft.tap = got.at;
+      reopened = '';
+      await keepDraft();
+    }
+    await show();
+    $('whereLabel').scrollIntoView({ block: 'start' });
+  });
+};
 const pickedPlaces = () => draft.place ? [draft.place, ...(draft.also || [])] : [];
 function showPlaces() {
   const here = freshSpot();
@@ -183,11 +204,13 @@ function showPlaces() {
     : [...used.map(id => places.find(p => p.id === id)).filter(Boolean), ...places.filter(p => !used.includes(p.id))];
   const top = order.filter(p => !draft.guided || !here || p.type === 'Building').slice(0, draft.guided ? 4 : NEAR).map(p => p.id);
   const where = choices('where', top, pickedPlaces(), ([first = null, ...rest]) => {
-    if (first !== draft.place) draft.rooms = [];
+    if (first !== draft.place) { draft.rooms = []; draft.tap = null; }
     draft.place = first;
     draft.also = rest;
   });
   $('allPlaces').hidden = !where.open;
+  $('tapSpot').hidden = !can.includes('spot');
+  $('tapSpot').textContent = draft.tap ? '✓ Spot is on the map' : 'Tap the spot on the map';
   $('allPlaces').replaceChildren(el('option', { value: '', textContent: 'All places' }),
     ...[...places].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).filter(p => !pickedPlaces().includes(p.id)).map(p => el('option', { value: p.id, textContent: p.name })));
   $('allPlaces').onchange = e => { if (e.target.value) where.put([...pickedPlaces(), e.target.value]); };
@@ -195,7 +218,7 @@ function showPlaces() {
   const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
   $('roomBox').hidden = !all.length;
   $('roomLabel').textContent = `Where in ${placeName(draft.place)}`;
-  const rooms = choices('room', all, draft.rooms, list => { draft.rooms = list; });
+  const rooms = choices('room', all, draft.rooms, list => { if (list[0] !== draft.rooms[0]) draft.tap = null; draft.rooms = list; });
   if (rooms.open) $('room').append(button('Something else', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
   $('otherBox').hidden = !rooms.open || !typing;
   $('useOther').onclick = () => {
@@ -220,7 +243,7 @@ $('note').oninput = e => { draft.note = e.target.value; keepDraft(); };
 
 function showKinds() {
   $('kindBox').hidden = !!draft.guided;
-  $('kind').replaceChildren(...KINDS.map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
+  $('kind').replaceChildren(...KINDS.filter(k => k !== 'Outlet' || can.includes('spot')).map(k => el('button', { type: 'button', textContent: k, ariaPressed: String(k === draft.kind),
     onclick: () => { draft.kind = k; keepDraft(); showKinds(); } })));
 }
 function showShots() {
@@ -238,7 +261,7 @@ $('save').onclick = async () => {
   busy = true;
   try {
     const here = freshSpot(), ok = here && here.acc <= GOOD_FIX;
-    const e = { ...draft, ...written(), lat: ok ? here.lat : null, lng: ok ? here.lng : null, state: 'waiting' };
+    const e = { ...draft, ...written(), lat: draft.tap ? draft.tap.lat : ok ? here.lat : null, lng: draft.tap ? draft.tap.lng : ok ? here.lng : null, state: 'waiting' };
     if (e.guided) localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
     await Store.putEntry(e);
     await Store.del('draft');
@@ -282,6 +305,8 @@ function go(to) {
   show().then(() => scrollTo(0, 0));
 }
 addEventListener('popstate', e => {
+  if (left) { left = false; return; }
+  if (placing) { left = true; FarmMap.cancel(); left = false; return; }
   if (draft) { history.pushState(view, ''); return; }    // an unfinished entry stays until it is saved or discarded
   view = e.state || { name: 'home' };
   note = '';
@@ -328,7 +353,7 @@ async function show() {
   $('goList').hidden = !can.includes('work');
   $('back').hidden = !!draft || !ready || view.name === 'home';
   $('unit').hidden = !can.includes('extinguisher');
-  $('draft').hidden = !draft || snapping();
+  $('draft').hidden = !draft || snapping() || placing;
   $('snapBox').hidden = !snapping();
   if (!snapping()) closeCamera();
   if (snapping()) {
@@ -351,7 +376,7 @@ async function show() {
     if (waiting) lines.push(`${waiting} waiting to send. Kept on this phone.`);
     $('status').textContent = lines.join('\n');
   }
-  $('mapBox').hidden = !at('map');
+  $('mapBox').hidden = !at('map') && !placing;
   if (at('map')) FarmMap.show();
   $('listBox').hidden = !at('list');
   $('placeBox').hidden = !at('place');

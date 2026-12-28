@@ -110,8 +110,8 @@ const Places = (() => {
     const jobs = jobsAt(p, room).sort((a, b) => rank(a) - rank(b)), open = jobs.filter(isOpen), done = jobs.filter(j => !isOpen(j));
     const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
-    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(/^Extinguisher: /, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
-    const units = work.things.filter(t => t.area === p.area && (room ? t.sub === room : whole(p)));
+    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(/^(Extinguisher|Outlet): /, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
+    const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
       el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
@@ -130,5 +130,6 @@ const Places = (() => {
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
   }
 
-  return { load, refresh, list, page, roomsOf };
+  const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
+  return { load, refresh, list, page, roomsOf, finished, rooms: () => work.rooms };
 })();
