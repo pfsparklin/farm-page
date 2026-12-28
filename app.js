@@ -26,7 +26,7 @@ const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay reada
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
 const ON_FARM = 1500;      // metres from the nearest place; farther away, such as at home, the location says nothing
 
-let places = [], can = [], draft = null, spot = null, watching = null, lastSaved = null, busy = false, note = '';
+let places = [], can = [], draft = null, spot = null, watching = null, lastSaved = null, lastEdited = false, busy = false, note = '';
 
 // ---------- small helpers ----------
 const two = n => String(n).padStart(2, '0');
@@ -498,6 +498,7 @@ async function keep(fixed) {
     draft = null;
     note = '';
     lastSaved = e.id;
+    lastEdited = !!old;
     stopSpot();
     leave();
     show();
@@ -684,6 +685,12 @@ const say = t => { note = t; $('status').textContent = t; };
 
 let shown = null;                        // the entry whose folds were set
 let have = null;                         // what the phone's storage said last time, so a tap can show its page at once
+/** A report in a few words: what they wrote, or else what kind it is. */
+const called = e => { const t = e.thing || (e.said || '').trim().replace(/\s+/g, ' ') || (e.kind === 'Problem' && REPORTS[e.report]?.plain ? 'Problem' : REPORTS[e.report]?.name) || e.kind; return t.length > 60 ? t.slice(0, 58).trim() + '…' : t; };
+/** One change of a report, in words. */
+const told = c => c.what === 'Pin' ? (c.before && c.after ? 'Pin moved' : c.after ? 'Pin added' : 'Pin removed') : `${c.what === 'Where' ? 'Place' : c.what}: ${c.before || 'nothing'} → ${c.after || 'nothing'}`;
+const when = at => day(new Date(at)) === day(new Date()) ? hour(at) : `${day(new Date(at))}, ${hour(at)}`;
+let unfolded = '';                       // the report whose changes are shown
 async function show(now) {
   if (draft || (now && Date.now() - asked > 400)) $('start').hidden = true;   // another page; not when the list only refreshes behind it
   if (!now || !have) {
@@ -736,7 +743,7 @@ async function show(now) {
     else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
     else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
     if (last?.state === 'saved' && !last.told) { last.told = true; setTimeout(() => { if (lastSaved === last.id) { lastSaved = null; refresh(); } }, 10000); }   // it has been said for long enough
-    if (last?.state === 'saved' && (front || at('place'))) lines.push(`${last.fixed ? 'Saved as done' : 'Saved'}. ${last.thing ? last.thing + ', ' : ''}${placeName(last.place)}${last.room ? ', ' + last.room : ''}`);
+    if (last?.state === 'saved' && (front || at('place'))) lines.push(`${lastEdited ? 'Change saved' : 'Saved'}: ${called(last)}`);
     if (waiting) lines.push(`${waiting > 1 ? waiting + ' reports' : 'Report'} safe on this phone, ${navigator.onLine ? 'sending' : 'sending when there is signal'}`);
     $('status').textContent = lines.join('\n');
   }
@@ -761,10 +768,18 @@ async function show(now) {
   const open = new Set([...document.querySelectorAll('#recent details[open]')].map(d => d.dataset.id));
   $('recent').replaceChildren(...entries.slice(0, 20).map(e => {
     const late = e.edits?.length, state = { waiting: late ? 'Change waiting to send' : 'Waiting to send', saved: 'Saved', stuck: `${late ? 'Change not' : 'Not'} saved: ${e.why}` }[e.state];
-    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : late ? ' (change not sent yet)' : ' (not sent yet)'}` }),
+    const all = e.changes || [], says = all.map(c => `${when(c.at)}. ${told(c)}`).join('\n'), changes = el('p', { className: 'changes', textContent: says, hidden: unfolded !== e.id });
+    const mark = all.length ? el('button', { type: 'button', className: 'edited', textContent: 'Edited', title: says, ariaExpanded: String(unfolded === e.id), onclick: ev => {   // a tap says what changed, and opens the report for it
+      ev.preventDefault(); ev.stopPropagation();
+      changes.hidden = d.open && !changes.hidden;
+      unfolded = changes.hidden ? '' : e.id;
+      mark.ariaExpanded = String(!changes.hidden);
+      d.open = true;
+    } }) : null;
+    const d = el('details', { open: open.has(e.id) }, el('summary', { textContent: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}, ${e.date === day(new Date()) ? hour(e.at) : e.date}${e.state === 'saved' ? '' : late ? ' (change not sent yet)' : ' (not sent yet)'}` }, ...(mark ? [mark] : [])),
       el('div', {}, el('p', { textContent: `${e.kind}${e.thing ? ' ' + e.thing : ''}. ${state}` }), ...(e.note ? [el('p', { textContent: e.note })] : []),
         ...e.photos.filter(p => p.url).map((p, i, all) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: all.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
-        ...(e.changes?.length ? [el('p', { className: 'changes', textContent: e.changes.map(c => `${day(new Date(c.at)) === day(new Date()) ? hour(c.at) : day(new Date(c.at))}, ${c.what}: ${c.before || 'nothing'} → ${c.after || 'nothing'}`).join('\n') })] : []),
+        ...(all.length ? [changes] : []),
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.putEntry({ ...e, state: 'waiting' }); send(); } })] : []),
         ...(can.includes('edit') ? [el('button', { type: 'button', textContent: 'Edit', onclick: () => edit(e) })] : []),
         el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: ev => remove(e, ev.target) })));

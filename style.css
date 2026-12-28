@@ -221,6 +221,7 @@ body:not(.full) #home { display: none; }
 #spotMap .first span { color: var(--mapInk); font-weight: 700; font-size: 13px; }
 #spotMap .inner span { color: var(--mapInk); font-size: 11px; text-shadow: none; }
 .danger { background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
+#recent .edited { flex: none; margin-left: auto; min-height: 44px; padding: .2rem .4rem; border: 0; background: none; color: var(--soft); font: 500 .85rem/1.2 var(--text); text-decoration: underline; text-underline-offset: 3px; }
 #recent .changes { color: var(--soft); font-size: .9rem; border-left: 3px solid var(--rule); padding-left: .6rem; }
 .snapping main { height: 100dvh; padding-bottom: .5rem; grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .snapping #card { display: flex; flex-direction: column; padding-bottom: .5rem; }
