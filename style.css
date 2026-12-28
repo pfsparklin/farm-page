@@ -203,7 +203,9 @@ body:not(.full) #home { display: none; }
 .full #top { display: contents; }
 .full #cardName, .full #close { display: none; }
 /* The report has its pin on a small map of its own. */
-#spotBox { margin: .6rem 0; }
+#spotBox { padding: .6rem 0 .4rem; background: var(--bg); }
+@media (min-height: 600px) { #spotBox:has(+ #whereFold[open]) { position: sticky; top: 60px; z-index: 2; } }   /* stays in view while a place or a room is picked */
+#draft { overflow-anchor: none; }
 #spotMap { height: 16rem; background: var(--mapBack); border: 1px solid var(--rule); z-index: 0; font: inherit; }
 #spotSays { margin: .3rem .25rem 0; color: var(--soft); font-size: .9rem; }
 #spotMap .leaflet-control-zoom { display: block; border: 0; box-shadow: 0 1px 4px #0006; }

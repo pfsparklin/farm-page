@@ -41,7 +41,7 @@
     <details id="setFold" name="menu"><summary>Settings</summary>
       <button id="goFeedback" type="button">Feedback</button>
       <button id="goPhones" type="button">Phones</button>
-      <p id="version">Version Dec 28, 5:19 PM</p>
+      <p id="version">Version Dec 28, 5:48 PM</p>
     </details>
   </nav>
 
@@ -68,6 +68,7 @@
     </details>
     <div id="shots"></div>
     <textarea id="note" rows="3" maxlength="5000" aria-label="Note" placeholder="Write a note"></textarea>
+    <div id="spotBox" hidden><div id="spotMap" aria-label="Map with the pin of this report"></div><p id="spotSays"></p></div>
     <details id="whereFold" name="entry">
       <summary id="whereLabel"><span>Where</span><b><span id="whereNow"></span><span id="roomNow"></span></b></summary>
       <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
@@ -78,7 +79,6 @@
       <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
       </div>
     </details>
-    <div id="spotBox" hidden><div id="spotMap" aria-label="Map with the pin of this report"></div><p id="spotSays"></p></div>
     <details id="rankBox" name="entry" hidden>
       <summary id="rankLabel"><span>How urgent</span><b id="rankNow"></b></summary>
       <div id="rank" class="choices" role="group" aria-labelledby="rankLabel"></div>

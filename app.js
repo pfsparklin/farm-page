@@ -299,10 +299,35 @@ let reopened = '', typing = false;       // the list that Change or Add another 
 const mine = what => { draft.auto = draft.auto.filter(x => x !== what); };   // changed by hand: no longer filled in for them
 const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
 
+/** The map keeps its spot on the screen while the lists under it grow, shrink or fold. */
+function still(change) {
+  const top = () => $('spotBox').getBoundingClientRect().top, was = $('spotBox').hidden ? null : top();
+  change();
+  $('draft').style.paddingBottom = '';
+  if (was !== null) scrollTo(0, reach(scrollY + top() - was));
+}
+/** Makes the report long enough to be scrolled this far. */
+function reach(y) {
+  for (let i = 0; i < 3; i++) {                            // a short report first has to fill the screen
+    const short = y + innerHeight - document.documentElement.scrollHeight;
+    if (short <= 0) break;
+    $('draft').style.paddingBottom = (parseFloat($('draft').style.paddingBottom) || 0) + Math.ceil(short) + 'px';
+  }
+  return y;
+}
+/** Scrolls until it lies this far below the top of the screen. */
+const slideTo = (e, below) => scrollTo({ top: reach(scrollY + e.getBoundingClientRect().top - below), behavior: 'smooth' });
+for (const [label, fold] of [['whereLabel', 'whereFold'], ['rankLabel', 'rankBox']]) $(label).onclick = e => {
+  e.preventDefault();
+  const opens = !$(fold).open;
+  still(() => { $(fold).open = opens; });
+  if (opens && fold === 'whereFold') slideTo($('spotBox'), $('top').offsetHeight);   // the map on top, the lists under it
+};
+
 /** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. On one that was filled in for them, the first tap says yes. */
 function choices(name, all, picked, set) {
   const fold = $(name).closest('details'), adding = reopened === name, filled = draft.auto.includes(name === 'where' ? 'place' : 'room');
-  const put = list => { mine(name === 'where' ? 'place' : 'room'); reopened = ''; typing = false; set(list); keepDraft(); showPlaces(); const rooms = name === 'where' && !draft.rooms.length && Places.roomsOf(list[0]).length > 0; fold.open = !list.length || rooms; if (rooms) $('roomLabel').scrollIntoView({ block: 'center', behavior: 'smooth' }); if (note === 'Pick a place.') say(''); };
+  const put = list => { mine(name === 'where' ? 'place' : 'room'); reopened = ''; typing = false; set(list); keepDraft(); const rooms = name === 'where' && !draft.rooms.length && Places.roomsOf(list[0]).length > 0; still(() => { showPlaces(); fold.open = !list.length || rooms; }); if (rooms) slideTo($('roomLabel'), $('top').offsetHeight + $('spotBox').offsetHeight + 8); if (note === 'Pick a place.') say(''); };
   $(name).replaceChildren(
     ...[...picked, ...all.filter(x => !picked.includes(x))].map(x => button(name === 'where' ? placeName(x) : x,
       () => put(filled && picked.includes(x) ? picked : picked.includes(x) ? picked.filter(y => y !== x) : adding ? [...picked, x] : [x]), { ariaPressed: String(picked.includes(x)) })),
@@ -327,7 +352,7 @@ async function showSpot() {
     draft.tap = got.at;
     reopened = ''; typing = false;
     if (note === 'Pick a place.') say('');
-    showPlaces();
+    still(showPlaces);
     await keepDraft();
   });
   if (draft === open) { box.hidden = !there; $('spotSays').textContent = draft.place ? 'Hold the pin to move it.' : 'Tap the map to put the pin there.'; }
@@ -699,7 +724,7 @@ async function show(now) {
     showSnap();
   } else if (draft) {
     showShots(); showPlaces(); showKinds();
-    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = $('rankBox').open = false; }
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = $('rankBox').open = false; $('draft').style.paddingBottom = ''; }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('status').textContent = note;
   } else {
