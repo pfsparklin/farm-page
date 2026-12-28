@@ -23,7 +23,7 @@ const Store = (() => {
   return {
     get: k => run('kv', 'readonly', s => s.get(k)),
     // What only this phone has is written all the way down before going on. The rest can be fetched again.
-    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'said', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
+    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
     del: k => run('kv', 'readwrite', s => s.delete(k)),
     entries: () => run('entries', 'readonly', s => s.getAll()),
     entry: id => run('entries', 'readonly', s => s.get(id)),
@@ -58,7 +58,7 @@ const toBase64 = async blob => {
   return btoa(s);
 };
 
-const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap });
+const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed });
 
 const Sender = {
   // Sends everything that is waiting, oldest first. Returns how many entries still wait.

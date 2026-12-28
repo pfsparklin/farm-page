@@ -54,6 +54,8 @@ const Places = (() => {
     } }), into];
   }
 
+  /** The open job of a report, for its pin on the map. */
+  const jobOf = entry => work.jobs.find(j => isOpen(j) && j.notes.includes('Farm Log ' + entry));
   let marking = 0;
   /** Shows it done at once and tells the server meanwhile. Without an answer it goes back, and says so. */
   async function mark(j) {
@@ -65,6 +67,7 @@ const Places = (() => {
     catch (err) { await put(was, err.stop ? err.message : 'Not saved. This needs signal.'); }
     marking--;
     await Store.set('work', { ...work, jobs: work.jobs.map(({ trouble, ...x }) => x) });
+    return find().trouble;
   }
 
   function job(j, room) {
@@ -120,8 +123,8 @@ const Places = (() => {
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
       ...(floors.length ? plan(id, floors[0]) : []),
-      el('h1', { textContent: room || p.name }), ...(room ? line(p.name) : []),
-      el('button', { className: 'main', type: 'button', textContent: 'Report', onclick: () => newReport('blank', { place: id, rooms: room ? [room] : [] }) }),
+      ...(room ? line(p.name) : []),
+      el('button', { className: 'main', type: 'button', textContent: 'New report', onclick: e => ask(e.currentTarget, () => ({ place: id, rooms: room ? [room] : [] })) }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
       ...(open.length ? [] : line('Nothing open here')),
       ...open.slice(0, SHOWN).map(j => { const d = job(j, room); d.className = 'todo'; return d; }),
@@ -136,5 +139,5 @@ const Places = (() => {
   }
 
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, rooms: () => work.rooms };
+  return { load, refresh, list, page, roomsOf, finished, jobOf, mark, rooms: () => work.rooms };
 })();

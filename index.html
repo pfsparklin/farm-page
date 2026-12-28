@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<style>html { background: #fff } @media (prefers-color-scheme: dark) { html { background: #121816 } }</style>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121816" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Fieldbook">
@@ -17,31 +19,41 @@
 </head>
 <body>
 <main>
-  <button id="back" class="quiet" hidden>Back</button>
   <b id="name" hidden>Fieldbook</b>
 
   <section id="home">
     <button id="take" type="button">New report</button>
   </section>
 
+  <section id="mapBox" hidden>
+    <div id="map" aria-label="Map of the farm"></div>
+    <div id="pin"></div>
+  </section>
+
   <nav id="views" aria-label="Menu" hidden>
     <div id="floors" role="group" aria-label="Floor"></div>
-    <button id="goNew" class="go" type="button">New report</button>
-    <button id="goReady" class="go" type="button">Ready-made reports</button>
     <button id="goList" type="button">Places</button>
     <button id="goRecent" type="button">My reports</button>
-    <details id="mapFold"><summary>Map views</summary>
+    <details id="mapFold" name="menu"><summary>Map views</summary>
       <div id="filters" role="group" aria-label="Show on the map"></div>
       <button id="satellite" type="button" aria-pressed="false">Satellite</button>
     </details>
-    <button id="goFeedback" type="button">Feedback</button>
-    <button id="goPhones" type="button">Phones</button>
-    <p id="version">Version Dec 28, 2:20 PM</p>
+    <details id="setFold" name="menu"><summary>Settings</summary>
+      <button id="goFeedback" type="button">Feedback</button>
+      <button id="goPhones" type="button">Phones</button>
+      <p id="version">Version Dec 28, 4:07 PM</p>
+    </details>
   </nav>
 
+  <div id="card">
+  <header id="top">
+    <button id="back" class="quiet" type="button" aria-label="Back" hidden></button>
+    <h1 id="cardName"></h1>
+    <button id="close" type="button" aria-label="Close, back to the map"></button>
+  </header>
+
   <section id="snapBox" hidden>
-    <p id="snapCount"></p>
-    <h1 id="snapTitle" aria-live="polite"></h1>
+    <h2 id="snapTitle" aria-live="polite"></h2>
     <video id="film" playsinline muted hidden></video>
     <div id="taken"></div>
     <div class="shutter"><button id="cancel" class="quiet">Cancel</button><button id="snap" aria-label="Take photo"></button><button id="skip" class="quiet">Skip</button></div>
@@ -49,51 +61,45 @@
   </section>
 
   <section id="draft" hidden>
-    <h1 id="draftName"></h1>
+    <details id="kindBox" name="entry">
+      <summary id="kindLabel"><span>What kind</span><b id="kindNow"></b></summary>
+      <div id="groups" role="group" aria-labelledby="kindLabel"></div>
+      <div id="kind" role="group" aria-label="Kind"></div>
+    </details>
     <div id="shots"></div>
+    <textarea id="note" rows="3" maxlength="5000" aria-label="Note" placeholder="Write a note"></textarea>
     <details id="whereFold" name="entry">
-      <summary id="whereLabel"><span>Where</span><b id="whereNow"></b></summary>
-      <button id="tapSpot" type="button" hidden></button>
+      <summary id="whereLabel"><span>Where</span><b><span id="whereNow"></span><span id="roomNow"></span></b></summary>
       <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
       <select id="allPlaces" aria-label="All places"></select>
-    </details>
-    <details id="roomBox" name="entry" hidden>
-      <summary id="roomLabel"><span>Room</span><b id="roomNow"></b></summary>
+      <div id="roomBox" hidden>
+      <h2 id="roomLabel">Room</h2>
       <div id="room" class="choices" role="group" aria-labelledby="roomLabel"></div>
       <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
+      </div>
     </details>
-    <details id="kindBox" name="entry">
-      <summary id="kindLabel"><span>What</span><b id="kindNow"></b></summary>
-      <div id="kind" class="choices" role="group" aria-labelledby="kindLabel"></div>
-    </details>
-    <details id="rankBox" name="entry">
+    <button id="tapSpot" type="button" hidden></button>
+    <details id="rankBox" name="entry" hidden>
       <summary id="rankLabel"><span>How urgent</span><b id="rankNow"></b></summary>
       <div id="rank" class="choices" role="group" aria-labelledby="rankLabel"></div>
     </details>
-    <label for="note" id="noteLabel">Notes</label>
-    <textarea id="note" rows="3" maxlength="5000"></textarea>
-    <button id="save" class="main">Save</button>
+    <div class="saves"><button id="save" class="main">Save</button><button id="fixed" type="button" hidden>Already fixed</button></div>
     <button id="discard" class="quiet">Discard</button>
   </section>
 
   <div id="says">
     <p id="status" role="status"></p>
     <p id="mapSays" role="status"></p>
+    <button id="resume" type="button" hidden>Finish your report</button>
     <button id="undo" type="button" hidden>Bring back the discarded report</button>
   </div>
 
-  <section id="mapBox" hidden>
-    <div id="map" aria-label="Map of the farm"></div>
-    <div id="pin"></div>
-  </section>
-
-  <section id="readyBox" hidden><h1>Ready-made reports</h1><div id="ready"></div></section>
-  <section id="listPage" hidden><h1>Places</h1><div id="listBox"></div></section>
+  <section id="listPage" hidden><div id="listBox"></div></section>
   <section id="placeBox" hidden></section>
 
-  <section id="phonesBox" hidden><h1>Phones</h1><div id="phones"></div></section>
+  <section id="phonesBox" hidden><div id="phones"></div></section>
 
-  <section id="recentBox" hidden><h1>My reports</h1><div id="recent"></div></section>
+  <section id="recentBox" hidden><div id="recent"></div></section>
 
   <details id="feedbackBox" hidden>
     <summary>Feedback</summary>
@@ -101,7 +107,9 @@
     <button id="sendWords" type="button">Send</button>
   </details>
   <p id="wordsSay" role="status"></p>
+  </div>
 </main>
+<div id="start" role="group" aria-label="New report" hidden></div>
 <input id="camera" type="file" accept="image/*" capture="environment" hidden>
 <input id="album" type="file" accept="image/*" multiple hidden>
 <script src="store.js"></script>
