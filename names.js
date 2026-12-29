@@ -81,4 +81,13 @@ const layNames = (() => {
     return Object.assign(best.at.map(({ x, y, w, h, text, to }) => ({ x, y, w, h, text, to })), { clash: best.total >= HIT / 4 });
   };
 })();
-if (typeof module !== 'undefined') module.exports = layNames;
+/** The outside walls of a room of several boxes [left, top, width, height]: every side, without the stretches where two of its own boxes touch. "near": how far apart two sides may lie and still touch. */
+function wallsOf(boxes, near) {
+  const sides = boxes.flatMap(([x, y, w, h]) => [[0, x, y, y + h, 1], [0, x + w, y, y + h, -1], [1, y, x, x + w, 1], [1, y + h, x, x + w, -1]]);   // upright or level, where, from, to, which way its room lies
+  return sides.flatMap(([level, at, from, to, way]) => {
+    let left = [[from, to]];
+    for (const [l, a, f, t, v] of sides) if (l === level && v === -way && Math.abs(a - at) < near) left = left.flatMap(([p, q]) => t <= p || f >= q ? [[p, q]] : [[p, f], [t, q]].filter(([p, q]) => q - p > near));
+    return left.map(([p, q]) => level ? [[p, at], [q, at]] : [[at, p], [at, q]]);
+  });
+}
+if (typeof module !== 'undefined') module.exports = Object.assign(layNames, { wallsOf });

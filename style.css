@@ -70,13 +70,15 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #placeBox p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan { width: 100%; height: auto; display: block; background: var(--grass); border-radius: .75rem; }
 .plan g { cursor: pointer; }
-.plan rect { fill: var(--box); stroke: var(--ink); stroke-width: .35; }
+.plan rect { fill: var(--box); }
+.plan path { fill: none; stroke: var(--ink); stroke-width: .35; stroke-linecap: square; pointer-events: none; }
 .plan .busy rect { fill: var(--busy); }
 .plan .busy text { fill: #1d1b18; }
 .plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
-.plan .yard:not(.busy) rect { fill: none; stroke-dasharray: 1 .8; }
+.plan .yard:not(.busy) rect { fill: transparent; }
+.plan .yard:not(.busy) path { stroke-dasharray: 1 .8; stroke-linecap: butt; }
 .plan g:focus-visible { outline: none; }
-.plan g:focus-visible rect { stroke: var(--blue); stroke-width: 1; }
+.plan g:focus-visible path { stroke: var(--blue); stroke-width: 1; }
 
 /* ---------- the simple page: a picture, one button, then folded lines ---------- */
 main { gap: .75rem; }
@@ -358,8 +360,8 @@ body:not(.full) #home { display: none; }
 @starting-style { #bar.on { opacity: 0; } #bar.on i { width: 0; } }
 @media (prefers-color-scheme: dark) { #bar i { background: var(--auto); } }
 /* Which reports: three words in one bar, always in the same place. */
-.sorts .onlyBy { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 40px; padding: 0; border: 1.5px solid var(--line); border-radius: .4rem; overflow: hidden; }
-.onlyBy button { border: 0; border-radius: 0; background: none; min-height: 40px; padding: .15rem .2rem; font-weight: 600; font-size: .95rem; overflow-wrap: normal; }
+.sorts .onlyBy { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, auto); min-height: 40px; padding: 0; border: 1.5px solid var(--line); border-radius: .4rem; overflow: hidden; }
+.onlyBy button { border: 0; border-radius: 0; background: none; min-height: 40px; padding: .15rem .2rem; font-weight: 600; font-size: min(.95rem, 6.2vw); overflow-wrap: normal; }
 .onlyBy button + button { border-left: 1px solid var(--rule); }
 .onlyBy button[aria-pressed=true] { background: var(--go); color: var(--goInk); }
 .onlyBy button:focus-visible { outline-offset: -3px; }

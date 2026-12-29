@@ -155,6 +155,7 @@ const Places = (() => {
         const lines = stacked > flat ? words : [name], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
         const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': name, class: [jobsAt(p, name).some(isOpen) && 'busy', mine[0].floor === 'Outside' && 'yard'].filter(Boolean).join(' ') },
           ...mine.map(r => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3] })),
+          svg('path', { d: wallsOf(mine.map(r => r.box), .3).map(([a, b]) => `M${a}L${b}`).join('') }),
           svg('text', { 'font-size': size, transform: turn ? `rotate(-90 ${cx} ${cy})` : '' }, ...lines.map((t, i) => { const s = svg('tspan', { x: cx, y: cy + (i - (lines.length - 1) / 2) * size * 1.15 }); s.textContent = t; return s; })));
         g.onclick = () => go({ name: 'place', place: id, room: name });
         g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick(); } };

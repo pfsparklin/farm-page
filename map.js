@@ -13,19 +13,25 @@ const FarmMap = (() => {
     Safety: { color: '#d8383a', sign: sign('M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z'), kinds: {
       Extinguisher: ['Extinguishers', '#d8383a', sign('M9 9.5h6a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 15 22H9a1.5 1.5 0 0 1-1.5-1.5V11A1.5 1.5 0 0 1 9 9.5zM10.5 5.5h3v3h-3zM5 2.8h11.5v2.4H8.2L5.4 9.5 3.5 8.4z')],
       'First aid kit': ['First aid kits', '#f08a80', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 3h6.6v5.7H21v6.6h-5.7V21H8.7v-5.7H3V8.7h5.7z"/></svg>'],
-      Defibrillator: ['Defibrillators', '#8f1d2c', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>'] } },
+      Defibrillator: ['Defibrillators', '#8f1d2c', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>'],
+      'Smoke detector': ['Smoke detectors', '#f6b9b3', inked('M4 9.5h16v2a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM9 18.5v.5M12 18.5v2.5M15 18.5v.5M8 5.5h8')] } },
     Water: { color: '#3f97e8', sign: sign('M12 2c4 5.2 6.8 8.6 6.8 12.6a6.8 6.8 0 0 1-13.6 0C5.2 10.6 8 7.2 12 2z'), kinds: {
       'Water shutoff': ['Water shutoffs', '#14508f', inked('M2.5 14h19M12 14V6M7 6h10')],
       'Yard hydrant': ['Yard hydrants', '#2a78cc', inked('M9 21V8h5v13M6 21h11M14 9h4v4M9 8V5l-4-2')],
       Spigot: ['Spigots', '#3f97e8', inked('M4 10h9a5 5 0 0 1 5 5v2M9 10V5M5.5 5h7M18 20.5v.5')],
       Waterer: ['Waterers', '#7dbbf5', inked('M3 9h18l-2 10H5zM7 13.5c1.7-1.5 3.3 1.5 5 0s3.3 1.5 5 0')],
-      Well: ['Wells', '#b9dcfb', inked('M4 11h16M6 11v9h12v-9M7 11V5l5-3 5 3v6M12 5v4')] } },
+      Well: ['Wells', '#b9dcfb', inked('M4 11h16M6 11v9h12v-9M7 11V5l5-3 5 3v6M12 5v4')],
+      'Water heater': ['Water heaters', '#0b3157', inked('M7 2.5h10v19H7zM12 17.5c-2.2 0-3-1.4-3-2.8 0-1.8 1.8-2.6 2.4-4.7 1.9 1.2 3.6 2.8 3.6 4.7 0 1.6-1 2.8-3 2.8z')] } },
+    'Heating and cooling': { short: 'Heat & cool', color: '#0f9d8f', sign: inked('M12 2v20M3.4 7l17.2 10M20.6 7L3.4 17'), kinds: {
+      'Mini split': ['Mini splits', '#0f9d8f', inked('M3 5h18v7H3zM6.5 9h8M7 15.5c0 2-1.5 2-1.5 4M12 15.5v4M17 15.5c0 2 1.5 2 1.5 4')],
+      Thermostat: ['Thermostats', '#8fdcd2', inked('M12 14.5V6a2.5 2.5 0 0 0-5 0v8.5a4.5 4.5 0 1 0 5 0zM9.5 9v8.5M15.5 6h4M15.5 10h3')],
+      'Outdoor unit': ['Outdoor units', '#0a5f57', inked('M3 4.5h18v15H3zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 7.5v9M7.5 12h9')] } },
     Fences: { color: '#9a6a3a', sign: inked('M6 4v17M18 4v17M2 9h20M2 16h20'), kinds: {
       Gate: ['Gates', '#9a6a3a', inked('M3 4v17M21 4v17M3 7h18M3 18L21 7M3 18h18')],
       'Fence energizer': ['Fence energizers', '#d3a877', sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z')] } },
     Electrical: { color: '#a85bd0', sign: sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z'), kinds: {
       'Breaker panel': ['Breaker panels', '#7a35a3', inked('M5 2.5h14v19H5zM9 7h6M9 12h6M9 17h6')],
-      Outlet: ['Outlets', '#c98fe6', inked('M8 5v6M16 5v6M9.5 19v-2a2.5 2.5 0 0 1 5 0v2z')] } }
+      Generator: ['Generators', '#c98fe6', inked('M3 8h18v10H3zM7 8V5h7v3M6 18v2.5M18 18v2.5M12.8 10.2l-2.6 3h3.4l-2.4 2.8')] } }   // outlets, switches, lights and locks stay off the map: they belong in Plans
   };
   const KIND = { Problem: { many: 'To fix', color: '#b35c00', sign: '' }, 'Work done': { many: 'Work done', color: '#2e7d32', sign: '' }, Photo: { many: 'Photos', color: '#1f5f99', sign: '' } };
   for (const [group, g] of Object.entries(GROUPS)) for (const [k, [many, color, sign]] of Object.entries(g.kinds)) KIND[k] = { many, color, sign, group };
@@ -276,7 +282,13 @@ const FarmMap = (() => {
 
   // ---------- rooms ----------
   const frame = id => shapes.find(s => s.kind === 'Frame' && s.place === id)?.at;   // where the building's own metres start, and 10 m along each side
-  const poly = r => { const f = frame(r.place), [x, y, w, h] = r.real; return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => toMap(...[0, 1].map(i => f[0][i] + (f[1][i] - f[0][i]) * a / 10 + (f[2][i] - f[0][i]) * b / 10))); };
+  const inMetres = (id, f = frame(id)) => ([a, b]) => toMap(...[0, 1].map(i => f[0][i] + (f[1][i] - f[0][i]) * a / 10 + (f[2][i] - f[0][i]) * b / 10));
+  const poly = r => { const [x, y, w, h] = r.real; return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(inMetres(r.place)); };
+  /** A floor as it is drawn: the ground of every part, then its walls. None runs through a room that has several parts. */
+  function drawWalls(rooms, look, each) {
+    for (const r of rooms) each(L.polygon(r.at, { ...look, stroke: false }), r.name);
+    for (const name of new Set(rooms.map(r => r.name))) { const own = rooms.filter(r => r.name === name); each(L.polyline(wallsOf(own.map(r => r.real), .06).map(l => l.map(inMetres(own[0].place))), { ...look, fill: false, interactive: false })); }
+  }
   let known = {};
   /** The rooms and building outlines in map spots, worked out once and kept until the lists change. */
   function facts() {
@@ -319,7 +331,8 @@ const FarmMap = (() => {
         const mine = rooms.filter(r => r.place === id && shows(r));
         const tap = (shape, room) => shape.on('click', e => { L.DomEvent.stopPropagation(e); peek(id, room, e.latlng); }).addTo(inside);
         if (floorNow(id) !== OUTSIDE) for (const at of buildings.get(id) || []) tap(L.polygon(at, { ...rest, smoothFactor: 0, renderer: indoors }));
-        for (const r of mine) tap(L.polygon(r.at, { ...(isYard(r) ? OPEN : wall), smoothFactor: 0, renderer: indoors }), r.name);
+        for (const r of mine.filter(isYard)) tap(L.polygon(r.at, { ...OPEN, smoothFactor: 0, renderer: indoors }), r.name);
+        drawWalls(mine.filter(r => !isYard(r)), { ...wall, smoothFactor: 0, renderer: indoors }, (shape, name) => name ? tap(shape, name) : shape.addTo(inside));
         for (const name of new Set(mine.map(r => r.name))) roomNames.push(roomName(id, name, mine.filter(r => r.name === name)));
       }
     }
@@ -335,6 +348,7 @@ const FarmMap = (() => {
     const n = { id, name, parts, m, line: L.polyline([[0, 0], [0, 0]], { weight: 1, opacity: 0, interactive: false, renderer: lines }).addTo(inside) };
     const big = [...parts].sort((a, b) => size(b) - size(a))[0];
     m.getElement().title = name;
+    m.getElement().dataset.place = id;
     m.on('click', e => { L.DomEvent.stopPropagation(e); peek(id, name, L.latLng(middle(big.at))); });   // the same as a tap in the room
     return n;
   }
@@ -344,8 +358,9 @@ const FarmMap = (() => {
     pen.font = `600 ${11 * big}px ${getComputedStyle(document.body).fontFamily}`;
     return all.map(l => [l.join('\n'), Math.max(...l.map(t => pen.measureText(t).width)) / 2 + 4, l.length * 11 * big * 1.15 / 2 + 3]);
   }
-  /** From this zoom on a floor shows its names. More rooms need more room. */
-  const namesFrom = count => Math.max(far + 1.42, Math.log2((count > 10 ? 5 : 4) * (big / 1.25) / metre()));
+  /** From this zoom on a floor shows its names. More rooms need more room, and a small building with many rooms has to come closer. */
+  const namesFrom = names => { const e = edgesIn(names.flatMap(n => n.parts.map(r => r.real))), many = names.length > 10; return Math.max(far + 1.42, Math.log2(Math.max(many ? 5 : 4, many ? 240 / Math.max(e.r - e.l, e.b - e.t) : 0) * (big / 1.25) / metre())); };
+  const edgesIn = boxes => ({ l: Math.min(...boxes.map(b => b[0])), t: Math.min(...boxes.map(b => b[1])), r: Math.max(...boxes.map(b => b[0] + b[2])), b: Math.max(...boxes.map(b => b[1] + b[3])) });
   function planFor(names, zoom, avoid) {
     const by = 2 ** (zoom - map.getZoom()), was = map.getPixelOrigin(), spot = at => { const q = point(at); return [q.x * by, q.y * by]; };
     return { zoom, turn: map.getBearing(), pins: avoid.key, was, spots: layNames(names.map(n => ({ parts: n.parts.map(r => r.at.map(spot)), lines: n.lines ||= forms(n.name) })), avoid)
@@ -355,7 +370,7 @@ const FarmMap = (() => {
   let thinking = 0;
   function nameRooms(id, names, zoom, settling) {
     if (!names.length) return;
-    const key = [id, floorNow(id), names.length, big].join(), from = namesFrom(names.length), turn = map.getBearing(), on = zoom >= from;
+    const key = [id, floorNow(id), names.length, big].join(), from = namesFrom(names), turn = map.getBearing(), on = zoom >= from;
     let p = plans[id];
     if (p?.key !== key) p = plans[id] = { key };
     const seen = () => map.getBounds().pad(.3).intersects(L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))));
@@ -852,7 +867,7 @@ const FarmMap = (() => {
         unfolded = !on && opens ? [name] : unfolded.filter(x => x !== name);
         entire = on ? '' : name;
         set(own, !on)();
-      }, g.color, g.sign, name, name);
+      }, g.color, g.sign, g.short || name, name);
       if (opens) b.ariaExpanded = String(is);
       return b;
     });
@@ -942,7 +957,7 @@ const FarmMap = (() => {
     for (const id of homes) {
       const mine = rooms.filter(r => r.place === id && shows(r, floorOf(id)));
       for (const at of buildings.get(id) || []) L.polygon(at, { ...rest, ...still }).addTo(upstairs);
-      for (const r of mine.filter(r => !isYard(r))) L.polygon(r.at, { ...wall, ...still }).addTo(upstairs);
+      drawWalls(mine.filter(r => !isYard(r)), { ...wall, ...still }, shape => shape.addTo(upstairs));
       smallRooms.push(...mine);
       for (const name of new Set(mine.map(r => r.name))) { const r = mine.filter(r => r.name === name).sort((a, b) => size(b) - size(a))[0]; tag(middle(r.at), name, isYard(r) ? 'inner yard' : 'inner', upstairs, Math.min(r.real[2], r.real[3] * 3) * metre()); }
     }
@@ -1055,7 +1070,7 @@ const FarmMap = (() => {
   /** Something breaks, or something new is put in: a report that starts at this pin, with its place, room and spot. What is private stays out of it. */
   function again(t, group, says, words = '') {
     const place = homeOf(t)?.id;
-    if (!place || !can.includes('report') || ['Outlet', 'Breaker panel'].includes(t.type)) return [];
+    if (!place || !can.includes('report') || GROUPS.Electrical.kinds[t.type] || t.type === 'Outlet') return [];
     return [el('button', { type: 'button', textContent: says, className: group === 'Problem' ? 'go ic-warn' : 'ic-pen', onclick: () => {
       show(null);
       newReport(plainOf(group), { place, rooms: Places.roomsOf(place).includes(t.sub) ? [t.sub] : [], ...(t.lat !== null && can.includes('spot') && { tap: { lat: t.lat, lng: t.lng } }), note: words, given: words, choose: group === 'Record' });
@@ -1165,9 +1180,10 @@ const FarmMap = (() => {
     resting = false;                                       // the map is moved from here, not by a finger
     peek(id, '', all.length ? null : spot, !all.length);   // a well has no outline: there the pin shows where it is
     if (all.length && !hasRooms(id)) marked = L.layerGroup(own.map(s => { const open = s.kind === 'Road' || s.kind === 'Trail'; return L[open ? 'polyline' : 'polygon'](s.at.map(c => toMap(...c)), { color: night.matches ? '#7ccf92' : '#2c7a3f', weight: open ? 5 : 4, fill: false, interactive: false, smoothFactor: 0, renderer: lines }); })).addTo(map);   // which one it is
-    const size = map.getSize(), low = $('pin').offsetHeight, least = 45 * metre();
+    const size = map.getSize(), low = $('pin').offsetHeight, least = hasRooms(id) ? 0 : 45 * metre();   // a building with rooms fills the screen, with some air for the names around it
     let area = L.latLngBounds(all.length ? all : [spot]);
     if (all.length && own.every(s => s.kind === 'Road' || s.kind === 'Trail')) area = area.pad(.05);
+    if (!least) area = area.pad(.06);
     const wide = Math.max(area.getEast() - area.getWest(), area.getNorth() - area.getSouth()), more = Math.max(0, least - wide) / 2;
     area = L.latLngBounds([area.getSouth() - more, area.getWest() - more], [area.getNorth() + more, area.getEast() + more]);
     const { center, zoom } = map._getBoundsCenterZoom(area, { paddingTopLeft: [24, 76], paddingBottomRight: [24, low + 24] });
