@@ -207,7 +207,7 @@ body:not(.full) #home { display: none; }
 @media (min-height: 600px) { #spotBox:has(+ #whereFold[open]) { position: sticky; top: 60px; z-index: 2; } }   /* stays in view while a place or a room is picked */
 #draft { overflow-anchor: none; }
 #spotMap { height: 16rem; background: var(--mapBack); border: 1px solid var(--rule); z-index: 0; font: inherit; }
-#spotSays { margin: .3rem .25rem 0; color: var(--soft); font-size: .9rem; }
+#spotSays, #secret { margin: .3rem .25rem 0; color: var(--soft); font-size: .9rem; }
 #spotMap .leaflet-control-zoom { display: block; border: 0; box-shadow: 0 1px 4px #0006; }
 #spotMap .leaflet-control-zoom a { width: 40px; height: 40px; min-height: 0; line-height: 40px; font-size: 22px; background: #fff; color: #111; }
 #spotMap .drop { cursor: grab; }
@@ -279,3 +279,7 @@ body:not(.full) #home { display: none; }
 #map .pin.count u.need { color: #1d1b18; }
 .saves { display: flex; flex-wrap: wrap; gap: .5rem; }
 .saves > * { flex: 1 1 7rem; margin: 0; min-height: 48px; font-weight: 700; font-size: 1.1rem; overflow-wrap: normal; padding: .3rem .4rem; }
+/* The breakers of a panel: the number, what it turns off, its size. */
+.breakers { list-style: none; margin: .3rem 0; padding: 0; }
+.breakers li { display: grid; grid-template-columns: 3.4rem 1fr auto; gap: .6rem; align-items: baseline; padding: .5rem .25rem; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.breakers small { color: var(--soft); font-size: .85rem; }

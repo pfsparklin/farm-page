@@ -3,7 +3,8 @@ const RANKS = ['High', 'Medium', 'Low'];
 // Every type of report: what the log calls it, how urgent it starts, and the photos it asks for. To add one, add a line.
 // The round button asks for the group only. The plain one is what a group means until they tap a kind, so nobody has to.
 // Finished work is no report: marking the job done takes the pin off the map and writes the log line.
-// "needs" is what the server must know for it.
+// "needs" is what the server must know for it, "hint" is what the empty note asks.
+// "secret" is kept apart: only the people the server names for it can see it, and it can't turn into another kind.
 const GROUPS = ['Problem', 'Record'];
 const REPORTS = {
   animal: { group: 'Problem', name: 'Animal', kind: 'Problem', rank: 'High', steps: ['The animal', 'Close up'] },
@@ -17,9 +18,14 @@ const REPORTS = {
   water: { group: 'Problem', name: 'Water or leak', kind: 'Problem', rank: 'High', steps: ['Where the water is', 'Where it comes in', 'The same spot outside'] },
   blank: { group: 'Problem', name: 'Something else', plain: true, kind: 'Problem', steps: [] },
   extinguisher: { group: 'Record', name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
-  outlet: { group: 'Record', name: 'Outlet or switch', kind: 'Outlet', needs: 'spot', steps: ['The wall it is on', 'Close up'] },
+  outlet: { group: 'Record', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
+  breaker: { group: 'Record', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
+  shutoff: { group: 'Record', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
   note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', steps: [] },
 };
+const PINNED = ['Problem', 'Outlet', 'Breaker panel', 'Water shutoff'];              // these get a pin by themselves
+const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', Extinguisher: 'extinguisher' };
+const LEAD = /^(Outlet|Breaker panel|Water shutoff|Extinguisher): /;                 // how the log says what kind it is
 const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === group && (!REPORTS[k].needs || can.includes(REPORTS[k].needs)));
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
@@ -223,7 +229,7 @@ function fillPlace() {
 function guessPlace() {
   const here = freshSpot();
   if (!here || here.acc > GOOD_FIX) return null;
-  const field = here.acc <= 25 && !['Extinguisher', 'Outlet'].includes(draft.kind) && FarmMap.under(here);
+  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel'].includes(draft.kind) && FarmMap.under(here);
   if (field) return field;
   const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
   const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
@@ -417,7 +423,7 @@ function typed(e) {
 /** Opens a saved report again. Only what they change is sent, and the sheet keeps what it was. */
 async function edit(e) {
   if (draft || busy) return;
-  const report = REPORTS[e.report] ? e.report : { Problem: 'blank', Outlet: 'outlet', Extinguisher: 'extinguisher' }[e.kind] || 'note';
+  const report = REPORTS[e.report] ? e.report : REPORT_OF[e.kind] || 'note';
   draft = start({ report, edit: e.id, date: e.date, place: e.place, also: e.also || [], rooms: e.rooms?.length ? e.rooms : e.room ? [e.room] : [], tap: e.tap || null, photos: e.photos.map(p => ({ ...p, had: true })) });
   Object.assign(draft, { rank: e.rank || draft.rank, auto: [], note: typed(e) });
   draft.was = state();
@@ -432,7 +438,7 @@ const state = () => { const { room, note } = written(), { place, rank, tap, kind
 function changed() {
   const a = draft.was, b = state(), same = k => JSON.stringify(a[k]) === JSON.stringify(b[k]), moved = !same('place') || !same('room');
   return [moved && 'where', !same('note') && 'note', !same('kind') && 'kind', b.kind === 'Problem' && !(same('rank') && same('kind')) && 'rank',
-    (!same('tap') || ((moved || !same('kind')) && ['Problem', 'Outlet'].includes(b.kind))) && 'pin'].filter(Boolean);
+    (!same('tap') || ((moved || !same('kind')) && PINNED.includes(b.kind))) && 'pin'].filter(Boolean);
 }
 /** Whether closing this report would lose something. */
 const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !!draft.note.trim();
@@ -441,11 +447,13 @@ $('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.st
 const plainOf = group => usable(group).find(k => REPORTS[k].plain);
 /** What it is, in one line. Opened: the two groups, and the kinds of this one. A kind folds it again. */
 function showKinds() {
-  const { group, name, plain } = REPORTS[draft.report], unit = k => REPORTS[k].kind === 'Extinguisher', all = usable(group).filter(k => !draft.edit || !unit(k));
+  const { group, name, plain } = REPORTS[draft.report], unit = k => REPORTS[k].kind === 'Extinguisher', secret = !!REPORTS[draft.report].secret, all = usable(group).filter(k => !draft.edit || (!unit(k) && !!REPORTS[k].secret === secret));
   $('kindBox').hidden = !!draft.edit && unit(draft.report);   // an extinguisher has its own list, so it stays one
   $('kindNow').textContent = !plain ? name : all.length > 1 ? 'pick one' : name;
-  $('groups').replaceChildren(...GROUPS.map(g => button(g, () => { if (g !== group) retype(plainOf(g)); }, { ariaPressed: String(g === group) })));
+  $('groups').replaceChildren(...GROUPS.filter(g => !draft.edit || !secret || g === group).map(g => button(g, () => { if (g !== group) retype(plainOf(g)); }, { ariaPressed: String(g === group) })));
   $('kind').replaceChildren(...(all.length > 1 ? all : []).map(k => button(REPORTS[k].name, () => { $('kindBox').open = false; retype(k); }, { ariaPressed: String(k === draft.report) })));
+  $('secret').hidden = !secret;
+  $('note').placeholder = REPORTS[draft.report].hint || 'Write a note';
   $('rankBox').hidden = draft.kind !== 'Problem' || !can.includes('report');
   $('fixed').hidden = draft.kind !== 'Problem' || !can.includes('fixed') || !!draft.edit;
   $('rankNow').textContent = draft.rank;
@@ -481,8 +489,8 @@ async function keep(fixed) {
     if (!draft.photos.length && !(can.includes('report') && draft.note.trim())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
     if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
     const words = written(), here = !draft.edit && freshSpot(), ok = here && here.acc <= GOOD_FIX;
-    // Something to fix, or an outlet, gets a pin even when nobody tapped the map: in its room, or where the phone is.
-    const pin = fixed ? null : draft.tap || (['Problem', 'Outlet'].includes(draft.kind) && can.includes('spot') ? pinSpot(words.room) : null);
+    // Something to fix, an outlet or a shutoff gets a pin even when nobody tapped the map: in its room, or where the phone is.
+    const pin = fixed ? null : draft.tap || (PINNED.includes(draft.kind) && can.includes('spot') ? pinSpot(words.room) : null);
     const at = pin || (fixed && draft.tap) || (ok ? here : { lat: null, lng: null });
     const old = draft.edit && { id: draft.edit, fields: changed() };
     if (old) {
@@ -712,12 +720,12 @@ const called = e => {
 };
 /** A line of the Farm Log as a report. */
 function fromLog(l) {
-  const lead = (l.note.match(/^(Outlet|Extinguisher): /) || [''])[0], rest = l.note.slice(lead.length);
+  const lead = (l.note.match(LEAD) || [''])[0], rest = l.note.slice(lead.length);
   const room = Places.roomsOf(l.place).filter(x => rest.startsWith(x + ': ')).sort((x, y) => y.length - x.length)[0] || '';
   let note = room ? rest.slice(room.length + 2) : rest;
   if (lead === 'Extinguisher: ' && note === placeName(l.place)) note = '';
   const kind = lead ? lead.slice(0, -2) : l.kind, thing = Places.thingOf(l.id), first = Places.history(l.id).find(x => x[2] === 'Reported');
-  const report = { Outlet: 'outlet', Extinguisher: 'extinguisher' }[kind] || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const { group, plain, name } = REPORTS[k]; return group === 'Problem' && !plain && (note === name || note.startsWith(name + ': ')); }) || 'blank');
+  const report = (kind !== 'Problem' && REPORT_OF[kind]) || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const { group, plain, name } = REPORTS[k]; return group === 'Problem' && !plain && (note === name || note.startsWith(name + ': ')); }) || 'blank');
   return { id: l.id, date: l.date, on: first?.[0] || l.date, at: new Date((first?.[0].replace(' ', 'T')) || l.date + 'T12:00').getTime(), place: l.place, room, rooms: room ? [room] : [], also: [], report, kind, note,
     thing: /^FE-/.test(thing?.id) ? thing.id : '', tap: thing && thing.lat !== null ? { lat: thing.lat, lng: thing.lng } : null, photos: [], logged: true, state: 'saved', remote: true };
 }

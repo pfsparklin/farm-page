@@ -4,10 +4,10 @@ const FarmMap = (() => {
   let map, set, me, far, things = [], open = null, held = null, saving = 0, got = 0;   // held: a pin under a finger
   let shapes = [], drawn, photo, roads = [], satellite = false, menu;   // the drawn map, the pictures, and the button that opens the views
   let floors = {}, kinds = [], attention = true, home, peeked = null, tapped = null;     // the floor shown in each building, the kinds switched on, whether what needs somebody shows, the opening view, what was tapped, and the mark on that spot
-  const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Work done': '#2e7d32', Photo: '#1f5f99' };
+  const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Breaker panel': '#ad1457', 'Water shutoff': '#00838f', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const DROP = '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z"/><circle cx="15" cy="14" r="5"/></svg>';
   const NEED = '#e0a92e';                                  // the one color for what waits for somebody
-  const MANY = { Extinguisher: 'Extinguishers', Problem: 'To fix', Outlet: 'Outlets', Photo: 'Photos' };
+  const MANY = { Extinguisher: 'Extinguishers', Problem: 'To fix', Outlet: 'Outlets', 'Breaker panel': 'Breaker panels', 'Water shutoff': 'Water shutoffs', Photo: 'Photos' };
   const DAY = {   // back to front. Buildings stand out, everything else stays pale.
     Paddock: { color: '#a3b892', weight: 1, fillColor: '#d8e5c9', fillOpacity: 1 },
     Garden: { color: '#8fae78', weight: 1, fillColor: '#c4dbb0', fillOpacity: 1 },
@@ -919,7 +919,7 @@ const FarmMap = (() => {
     $('pin').classList.add('card');
     $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
-      ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes),
+      ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
       ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : []), closer(), photos);
     $('pin').scrollTop = 0;
     if (t.entry) showPhotos(t, photos);

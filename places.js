@@ -56,6 +56,20 @@ const Places = (() => {
     } }), into];
   }
 
+  /** The breakers of a panel, in the order the sheet has them. */
+  function breakers(entry) {
+    const all = work.breakers?.[entry] || [];
+    if (!all.length) return [];
+    const tested = all.filter(b => b[3]).length;
+    return [el('ul', { className: 'breakers' }, ...all.map(([n, what, amps, when]) => el('li', {}, el('b', { textContent: n }), el('span', { textContent: what || 'Not labeled' }), el('small', { textContent: [amps && amps + ' A', when && 'tested ' + when].filter(Boolean).join(', ') })))),
+      ...line(tested === all.length ? '' : tested ? 'Without a test date, it is only what the label says.' : 'This is what the labels say. Not tested yet.')];
+  }
+  /** The breaker panels of a place, from the log, so one without a pin is there too. */
+  const panelsAt = (id, room) => work.log.filter(l => l.place === id && l.note.startsWith('Breaker panel: ')).map(l => {
+    const rest = l.note.slice(15), sub = roomsOf(id).find(r => rest.startsWith(r + ': ')) || '';
+    return { entry: l.id, sub, spot: sub ? rest.slice(sub.length + 2) : rest };
+  }).filter(t => !room || t.sub === room);
+
   const history = entry => work.history?.[entry] || [];
   /** Shows an update at once. The sheet's own copy follows when it has arrived there. */
   async function apply({ id, status, note, at }) {
@@ -138,7 +152,7 @@ const Places = (() => {
     const jobs = jobsAt(p, room).sort((a, b) => rank(a) - rank(b)), open = jobs.filter(isOpen), done = jobs.filter(j => !isOpen(j));
     const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
-    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(/^(Extinguisher|Outlet): /, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
+    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(LEAD, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
@@ -153,11 +167,12 @@ const Places = (() => {
       ...(done.length ? [fold('done', 'Finished', ...done.map(j => job(j, room)))] : []),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
+      ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
       ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
   }
 
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, jobOf, jobFor, mark, apply, history, photosButton, log: () => work.log, since: () => since, thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
+  return { load, refresh, list, page, roomsOf, finished, jobOf, jobFor, mark, apply, history, breakers, photosButton, log: () => work.log, since: () => since, thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
 })();
