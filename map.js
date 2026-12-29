@@ -430,6 +430,8 @@ const FarmMap = (() => {
     const p = places.find(p => p.area === t.area && p.lat !== null) || places[0];
     return [p.lat, p.lng];
   };
+  /** "Well?" in the sheet is a well somebody thinks is there: the same thing, but not checked yet. */
+  const sure = t => ({ ...t, type: t.type.replace(/\?$/, ''), guess: t.type.endsWith('?') });
   const wrong = t => t.status && t.status !== 'OK';
 
   /** An open job, or an extinguisher that is missing or needs service. These show by themselves, unless "Needs attention" is switched off. */
@@ -586,10 +588,10 @@ const FarmMap = (() => {
         q = tries[g.pick];
       }
       taken.push(around(q, number ? w : 9, 12));
-      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
+      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t) + (t.guess ? ', not checked yet' : '');
       const flag = !need && list.some(needs), wide = number ? Math.max(40, w * 2) : 40, team = GROUPS[about(t.type).group];
       const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : all.every(needs) ? NEED : about(all[0].type).color)}">${k ? GROUPS[k].sign : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
-        : `<b ${team ? 'class="sign" ' : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
+        : `<b ${team ? `class="sign${t.guess ? ' guess' : ''}" ` : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
       const at = own.length ? fromPoint(q) : g.at;
       if (!p) {
         const m = new Label(at, { alt: says, zIndexOffset: 1000, icon: L.divIcon({ className: `pin${number ? ' count' : ''}`, iconSize: [wide, 40], html }) });
@@ -968,7 +970,7 @@ const FarmMap = (() => {
 
   function choose(list) {
     show(null);
-    $('pin').replaceChildren(...list.map(t => el('button', { type: 'button', textContent: [called(t), t.spot || t.sub || (t.place ? placeName(t.place) : t.area)].join(', ') + (wrong(t) ? ` (${t.status})` : ''), onclick: () => show(t) })));
+    $('pin').replaceChildren(...list.map(t => el('button', { type: 'button', textContent: [called(t), t.spot || t.sub || (t.place ? placeName(t.place) : t.area)].join(', ') + (wrong(t) ? ` (${t.status})` : '') + (t.guess ? ', not checked yet' : ''), onclick: () => show(t) })));
   }
 
   const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
@@ -1012,6 +1014,34 @@ const FarmMap = (() => {
   /** Their own report behind this pin, open for changes: the words, the place, and whether it is a problem or a record. */
   const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
 
+  /** The answer to a pin that somebody only thinks is there. */
+  const answers = t => !can.includes('settle') ? [] : [...line('', 'If it is close by, hold the pin and slide it there first.'),
+    ...[['Found it', 'found'], ['Nothing here', 'nothing']].map(([textContent, to]) => el('button', { type: 'button', textContent, onclick: () => answer(t, to) }))];
+  /** Found: the pin becomes a solid one. Nothing there: it leaves the map. Undo asks again. */
+  function answer(t, to) {
+    const look = to => { t.guess = to !== 'found'; things = things.filter(x => x !== t); if (to !== 'nothing') things.push(t); };
+    const says = to === 'found' ? `${t.type}: found` : 'Taken off the map', undo = to !== 'open' && el('button', { type: 'button', textContent: 'Undo', onclick: () => answer(t, 'open') });
+    look(to);
+    show(null);
+    if (undo) {
+      $('pin').replaceChildren(el('h2', { textContent: says }), ...line('', whereOf(t)), undo, closer());
+      setTimeout(() => { if (undo.isConnected) $('pin').replaceChildren(); }, 15000);
+    } else show(t);
+    draw();
+    saving++;
+    sending = sending.then(async () => {
+      try { await Server.call('settle', { id: t.id, to }); }
+      catch (err) {
+        look(to === 'open' ? 'found' : 'open');
+        if (undo ? undo.isConnected : open === t) $('pin').replaceChildren();
+        draw();
+        say(err.stop ? err.message : 'Not saved. This needs signal.');
+      }
+      saving--;
+      await Store.set('things', things.map(({ moved, ...x }) => x));
+    });
+  }
+
   /** Closing the job of a pin: the pin leaves the map, and for a moment one tap brings it back. */
   function finish(t) {
     const job = Places.jobOf(t.entry);
@@ -1037,7 +1067,7 @@ const FarmMap = (() => {
     open = t;
     peeked = null;
     $('pin').classList.remove('card');
-    $('pin').replaceChildren(...(t ? [title(t), ...line('', whereOf(t)), ...line('', t.spot), ...(wrong(t) ? line('Status', t.status) : []),
+    $('pin').replaceChildren(...(t?.guess ? [el('h2', { textContent: `Is there ${/^[AEIOU]/.test(t.type) ? 'an' : 'a'} ${t.type[0].toLowerCase()}${t.type.slice(1)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [title(t), ...line('', whereOf(t)), ...line('', t.spot), ...(wrong(t) ? line('Status', t.status) : []),
       ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), el('button', { type: 'button', textContent: 'More', onclick: () => card(t) }), closer()] : []));
     draw();
     if (t) reveal(where(t).at);
@@ -1215,11 +1245,11 @@ const FarmMap = (() => {
         sketch();
         await look();
       }
-      things = list.map(t => Object.assign(things.find(o => o.id === t.id) || {}, t));   // the same objects, so an open card keeps its pin
+      things = list.map(t => Object.assign(things.find(o => o.id === t.id) || {}, sure(t)));   // the same objects, so an open card keeps its pin
       got = Date.now();
       await Store.set('things', things);
       const still = open && things.find(t => t.id === open.id);
-      if (!open && !peeked) $('pin').replaceChildren();
+      if (!open && !peeked && ![...$('pin').children].some(e => e.textContent === 'Undo')) $('pin').replaceChildren();
       if (open && !still) show(null);
       else { open = still || null; draw(); }
       if (/^No signal/.test($('mapSays').textContent)) say('');

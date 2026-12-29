@@ -357,3 +357,7 @@ body:not(.full) #home { display: none; }
 #satellite { border-top: 1px solid var(--rule) !important; }
 .drawn #map .name.roof { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
 #views #filters .fold[aria-expanded=true] > i { display: none; }   /* unfolded, only its kinds have a color: that is what the map shows up close */
+/* Somebody thinks it is there: a hollow ring with a dashed edge, with the sign and in the color it will have. */
+#map .pin b.guess, #map .pin b.guess:not(:empty) { --own: color-mix(in srgb, var(--dot) 80%, #000); width: 26px; height: 26px; background: #ffffffe6; color: var(--own); border: 2px dashed var(--own); box-shadow: none; }
+#map .pin.on b.guess, #map .pin.on b.guess:not(:empty) { width: 32px; height: 32px; }
+@media (prefers-color-scheme: dark) { #map .pin b.guess, #map .pin b.guess:not(:empty) { --own: color-mix(in srgb, var(--dot) 55%, #fff); background: #141b18e6; } }
