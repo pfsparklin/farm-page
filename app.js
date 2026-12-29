@@ -86,7 +86,7 @@ function locate() {
     const began = Date.now(), wait = setInterval(() => {
       if (freshSpot()) { clearInterval(wait); done(''); }
       else if (recent()) { clearInterval(wait); done('You are not on the farm now.'); }
-      else if (denied) { clearInterval(wait); done('Location is off for Fieldbook. Turn it on in the phone\u2019s settings.'); }
+      else if (denied) { clearInterval(wait); done('Location is off for Field Notes. Turn it on in the phone\u2019s settings.'); }
       else if (Date.now() - began > 15000) { clearInterval(wait); done(''); }
     }, 100);
   });
@@ -712,7 +712,7 @@ navigator.serviceWorker?.addEventListener('message', refresh);
 const unfinished = async () => (await Store.entries()).some(e => e.state === 'waiting') || (await Store.get('gone') || []).length || (await Store.get('said') || []).length || (await Store.get('updates') || []).some(u => !u.why);
 
 // ---------- feedback, about whatever is on the screen ----------
-const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Fieldbook';
+const about = () => view.name === 'place' ? [view.room, placeName(view.place)].filter(Boolean).join(', ') : 'Field Notes';
 $('words').value = localStorage.getItem('words') || '';    // half-written words survive a closed page
 $('words').oninput = e => { localStorage.setItem('words', e.target.value); $('wordsSay').textContent = ''; };
 $('sendWords').onclick = async () => {
