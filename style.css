@@ -225,8 +225,7 @@ body:not(.full) #home { display: none; }
 #sorts { padding: 0 .25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
 #sorts label { margin: 0; padding: 0; font: 500 1rem/1.2 var(--text); color: var(--soft); }
 #sorts select { width: auto; flex: 1 1 7rem; min-width: 0; }
-#onlyOpen { flex: none; }
-#onlyOpen[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+#onlyOpen { flex: 1 1 100%; }
 #recent { gap: 0; padding: 0; }
 #recent > h2 { margin: 1rem .25rem .1rem; }
 #recent > h2:first-child { margin-top: .4rem; }

@@ -816,7 +816,7 @@ $('onlyOpen').onclick = () => { onlyOpen = !onlyOpen; opened = null; refresh(); 
 function showMine(entries, gone, updates) {
   const box = $('recent'), all = mineOf(entries, gone), shown = all.filter(e => !onlyOpen || e.status && e.status !== 'Done');
   $('sorts').hidden = all.length < 2;
-  $('onlyOpen').ariaPressed = String(onlyOpen);
+  $('onlyOpen').textContent = onlyOpen ? 'Show all items' : 'Show open items';   // says what a tap does
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
   const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, onlyOpen, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
@@ -833,7 +833,7 @@ function showMine(entries, gone, updates) {
     const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
     head = k;
     return [...out, mineRow(e, updates.filter(u => u.id === e.id))];
-  }), ...(shown.length ? [] : [el('p', { textContent: onlyOpen ? 'Nothing open.' : 'No reports yet.' })]));
+  }), ...(shown.length ? [] : [el('p', { textContent: onlyOpen ? 'No open items.' : 'No reports yet.' })]));
 }
 function mineRow(e, updates) {
   const late = e.edits?.length || updates.some(u => !u.why), where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, time = sorting === 'last' ? e.last : e.on;
