@@ -1072,14 +1072,17 @@ async function show(now) {
     const last = entries.find(e => e.id === lastSaved);
     const lines = [];
     if (note) lines.push(note);
-    if (!link) lines.push('This phone is not connected. Open your setup link.');
-    else if (trouble) lines.push('This phone is no longer connected. Open your setup link again. Your entries are safe on this phone.');
-    else if (!places.length) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
+    const machine = applePad() ? 'iPad' : kindOfPhone() === 'Computer' ? 'computer' : 'phone', shut = !!link && !link.connected && refused;
+    if (!link) lines.push(`This ${machine} is not connected yet. Copy your setup link, then tap the button.`);
+    else if (trouble) lines.push(`This ${machine} is no longer connected. Copy your setup link, then tap the button. Your entries are safe on this ${machine}.`);
+    else if (!places.length && !shut) lines.push(navigator.onLine ? 'Connecting' : 'Connecting needs signal the first time.');
     if (last?.state === 'saved' && !last.told) { last.told = true; setTimeout(() => { if (lastSaved === last.id) { lastSaved = null; refresh(); } }, 10000); }   // it has been said for long enough
     if (last?.state === 'saved' && (front || at('place'))) lines.push(`${lastEdited ? 'Change saved' : 'Saved'}: ${called(last)}`);
     if (waiting) lines.push(`${waiting > 1 ? waiting + ' reports' : 'Report'} safe on this phone, ${navigator.onLine ? 'sending' : 'sending when there is signal'}`);
     $('status').textContent = lines.join('\n');
+    joining = !link || !!trouble || shut;
   }
+  $('join').hidden = !joining || !!draft;
   $('mapBox').hidden = !full && !(carded && can.includes('map'));
   $('mapBox').inert = !full;                               // under a card it only lies there
   document.body.classList.toggle('full', full);            // the map fills the screen
@@ -1184,21 +1187,48 @@ const applePad = () => /iPad/.test(navigator.userAgent) || (navigator.maxTouchPo
 const kindOfPhone = () => applePad() ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
 
 // ---------- starting ----------
+const LINK = /s=([\w-]{20,})(?:&(?:amp;)?i=([0-9a-f]{32}))?(?:&(?:amp;)?k=([0-9a-f]{32}))?/;
+let refused = false, joining = false;                       // the last code was refused; the box for a setup link is showing
+// Same link again: keep the key, so a reply lost to weak signal can't lock this phone out.
+async function useLink([, server, code]) {
+  const link = await Store.get('link');
+  if (link && link.server === server && !await Store.get('trouble') && (link.connected || !code || link.code === code)) return;
+  await Store.set('link', { server, key: link?.server === server ? link.key : hex(16), code, connected: false });
+  await Store.del('trouble');
+}
+// The Home Screen icon of an iPhone or iPad starts with nothing stored, and may have lost the link from its address. So the link can be pasted here.
+async function join(text) {
+  const m = String(text || '').match(LINK);
+  if (!m?.[2]) { $('joinSays').textContent = text ? "That isn't a whole setup link. Copy it again, then try once more." : 'Nothing to paste yet. Copy your setup link first.'; return; }
+  $('joinSays').textContent = $('joinText').value = '';
+  await beginning;                                         // an older try, still on its way
+  refused = false; note = '';
+  await useLink(m);
+  await show();
+  begin();
+}
+$('joinPaste').onclick = async () => {
+  try {
+    const got = [];
+    for (const item of await navigator.clipboard.read()) for (const type of item.types) if (/^text/.test(type)) got.push(await (await item.getType(type)).text());   // a copied link can be words, an address or both
+    join(got.join('\n'));
+  } catch { $('joinSays').textContent = "That didn't work here. Use the box above."; $('joinText').focus(); }
+};
+$('joinText').oninput = e => { if (LINK.exec(e.target.value)?.[2]) join(e.target.value); };
+$('joinText').onpaste = e => {
+  const text = ['text/plain', 'text/uri-list'].map(t => e.clipboardData?.getData(t)).filter(Boolean).join('\n');
+  if (text) { e.preventDefault(); join(text); }
+};
+$('joinText').onkeydown = e => { if (e.key === 'Enter') join(e.target.value); };
 async function connect() {
-  const m = location.hash.match(/s=([\w-]{20,})(?:&i=([0-9a-f]{32}))?(?:&k=([0-9a-f]{32}))?/);
+  const m = location.hash.match(LINK);
   if (m?.[3]) {                                            // brought along from the page's old address, already connected
     if (!await Store.get('link')) await Store.set('link', { server: m[1], key: m[3], connected: true });
     history.replaceState(null, '', location.pathname);
   } else if (m) {
-    const link = await Store.get('link');
-    // Same link again: keep the key, so a reply lost to weak signal can't lock this phone out.
-    if (!link || link.server !== m[1] || await Store.get('trouble')) {
-      await Store.set('link', { server: m[1], key: link?.server === m[1] ? link.key : hex(16), code: m[2], connected: false });
-      await Store.del('trouble');
-    }
+    await useLink(m);
     // On an iPhone the Home Screen icon starts with empty storage, so there the address keeps the link for the icon to use.
-    if (/iPhone/.test(navigator.userAgent) || applePad()) document.querySelector('link[rel=manifest]').remove();
-    else history.replaceState(null, '', location.pathname);
+    if (!/iPhone/.test(navigator.userAgent) && !applePad()) history.replaceState(null, '', location.pathname);
   }
 }
 let beginning = null;
@@ -1213,7 +1243,7 @@ const begin = () => beginning ||= (async () => {
     Places.refresh();
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
-    if (err.code === 'closed') note = 'This setup link has closed. Ask for a new one.';
+    if (err.code === 'closed') { refused = true; note = 'This setup link has closed. Ask for a new one.'; }
     else if (err.code === 'key') await Store.set('trouble', 'key');
     else if (!places.length) note = navigator.onLine ? 'No answer yet. Trying again.' : '';
   }

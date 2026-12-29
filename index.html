@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Field Notes">
 <title>Field Notes</title>
 <link rel="manifest" href="manifest.json">
+<script>/* an iPhone or iPad would take the icon's address from the manifest, without the setup link */ if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) document.querySelector("link[rel=manifest]").remove();</script>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="leaflet.css">
@@ -48,7 +49,7 @@
       <div id="lookBy" role="group" aria-label="Look"><span>Look</span></div>
       <button id="goFeedback" type="button">Feedback</button>
       <button id="goPhones" type="button">Phones</button>
-      <p id="version">Version Dec 29, 6:46 PM</p>
+      <p id="version">Version Dec 29, 6:58 PM</p>
     </details>
     <div id="tabs">
       <button type="button" data-for="goList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>Places</button>
@@ -105,6 +106,12 @@
   <div id="says">
     <p id="status" role="status"></p>
     <p id="mapSays" role="status"></p>
+    <div id="join" hidden>
+      <button id="joinPaste" class="main" type="button">Paste setup link</button>
+      <label for="joinText">Or press and hold the box below, then tap Paste</label>
+      <input id="joinText" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p id="joinSays" role="status"></p>
+    </div>
     <button id="resume" type="button" hidden>Finish your report</button>
     <button id="undo" type="button" hidden>Bring back the discarded report</button>
   </div>

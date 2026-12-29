@@ -23,6 +23,10 @@ textarea { resize: vertical; }
 #shots img { width: 100%; height: 6.5rem; object-fit: cover; background: var(--box); }
 #status { margin: 0; white-space: pre-line; }
 #status:empty { display: none; }
+#join { display: grid; gap: .5rem; margin-top: 1rem; }
+#join p { margin: 0; }
+#join p:empty { display: none; }
+.full #says #join { pointer-events: auto; padding: 12px; margin: 0; }
 #version { margin: 0; padding: .5rem 1rem; font-size: .75rem; color: var(--soft); }
 summary { list-style-position: inside; }
 #recent { display: grid; gap: .5rem; padding-top: .5rem; }
