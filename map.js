@@ -4,14 +4,34 @@ const FarmMap = (() => {
   let map, set, me, far, things = [], open = null, held = null, saving = 0, got = 0;   // held: a pin under a finger
   let shapes = [], drawn, photo, roads = [], satellite = false, menu;   // the drawn map, the pictures, and the button that opens the views
   let floors = {}, kinds = [], attention = true, home, peeked = null, tapped = null, marked = null;     // the floor shown in each building, the kinds switched on, whether what needs somebody shows, the opening view, what was tapped, and the mark on that spot
-  const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Breaker panel': '#ad1457', 'Water shutoff': '#00838f', 'First aid kit': '#1d7f45', Defibrillator: '#1d7f45', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const DROP = '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z"/><circle cx="15" cy="14" r="5"/></svg>';
   const NEED = '#e0a92e';                                  // the one color for what waits for somebody
-  const MANY = { Extinguisher: 'Extinguishers', Problem: 'To fix', Outlet: 'Outlets', 'Breaker panel': 'Breaker panels', 'Water shutoff': 'Water shutoffs', 'First aid kit': 'First aid kits', Defibrillator: 'Defibrillators', Photo: 'Photos' };
-  const SAFETY = ['Extinguisher', 'First aid kit', 'Defibrillator'];   // together in Map views, under one small heading
-  // The same green for both, as on the signs. The picture tells them apart: a white cross, and a heart with a bolt.
-  const SIGN = { 'First aid kit': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 3h6.6v5.7H21v6.6h-5.7V21H8.7v-5.7H3V8.7h5.7z"/></svg>',
-    Defibrillator: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>' };
+  // What the map can show, in groups. From afar a group has one color. Up close each kind has its own shade of it and a small sign,
+  // because shades alone are hard to tell apart in the sun. Dark signs on the light shades. A new kind only needs a line here.
+  const sign = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, inked = d => `<svg class="lines" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const GROUPS = {
+    Safety: { color: '#d8383a', sign: sign('M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z'), kinds: {
+      Extinguisher: ['Extinguishers', '#d8383a', sign('M9 9.5h6a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 15 22H9a1.5 1.5 0 0 1-1.5-1.5V11A1.5 1.5 0 0 1 9 9.5zM10.5 5.5h3v3h-3zM5 2.8h11.5v2.4H8.2L5.4 9.5 3.5 8.4z')],
+      'First aid kit': ['First aid kits', '#f08a80', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 3h6.6v5.7H21v6.6h-5.7V21H8.7v-5.7H3V8.7h5.7z"/></svg>'],
+      Defibrillator: ['Defibrillators', '#8f1d2c', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>'] } },
+    Water: { color: '#3f97e8', sign: sign('M12 2c4 5.2 6.8 8.6 6.8 12.6a6.8 6.8 0 0 1-13.6 0C5.2 10.6 8 7.2 12 2z'), kinds: {
+      'Water shutoff': ['Water shutoffs', '#14508f', inked('M2.5 14h19M12 14V6M7 6h10')],
+      'Yard hydrant': ['Yard hydrants', '#2a78cc', inked('M9 21V8h5v13M6 21h11M14 9h4v4M9 8V5l-4-2')],
+      Spigot: ['Spigots', '#3f97e8', inked('M4 10h9a5 5 0 0 1 5 5v2M9 10V5M5.5 5h7M18 20.5v.5')],
+      Waterer: ['Waterers', '#7dbbf5', inked('M3 9h18l-2 10H5zM7 13.5c1.7-1.5 3.3 1.5 5 0s3.3 1.5 5 0')],
+      Well: ['Wells', '#b9dcfb', inked('M4 11h16M6 11v9h12v-9M7 11V5l5-3 5 3v6M12 5v4')] } },
+    Fences: { color: '#9a6a3a', sign: inked('M6 4v17M18 4v17M2 9h20M2 16h20'), kinds: {
+      Gate: ['Gates', '#9a6a3a', inked('M3 4v17M21 4v17M3 7h18M3 18L21 7M3 18h18')],
+      'Fence energizer': ['Fence energizers', '#d3a877', sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z')] } },
+    Electrical: { color: '#a85bd0', sign: sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z'), kinds: {
+      'Breaker panel': ['Breaker panels', '#7a35a3', inked('M5 2.5h14v19H5zM9 7h6M9 12h6M9 17h6')],
+      Outlet: ['Outlets', '#c98fe6', inked('M8 5v6M16 5v6M9.5 19v-2a2.5 2.5 0 0 1 5 0v2z')] } }
+  };
+  const KIND = { Problem: { many: 'To fix', color: '#b35c00', sign: '' }, 'Work done': { many: 'Work done', color: '#2e7d32', sign: '' }, Photo: { many: 'Photos', color: '#1f5f99', sign: '' } };
+  for (const [group, g] of Object.entries(GROUPS)) for (const [k, [many, color, sign]] of Object.entries(g.kinds)) KIND[k] = { many, color, sign, group };
+  const about = k => KIND[k] || KIND.Photo;
+  /** The color of a dot, and of the sign on it: dark where white would be hard to see. */
+  const tint = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return `--dot:${c};--sign:${.2126 * r + .7152 * g + .0722 * b > .3 ? '#1d1b18' : '#fff'}`; };
   const DAY = {   // back to front. Buildings stand out, everything else stays pale.
     Property: { color: '#98a086', weight: 1.5, dashArray: '7 6', fill: false },
     Field: { color: '#cdd3b4', weight: 1, fillColor: '#ecebd3', fillOpacity: 1 },
@@ -536,11 +556,11 @@ const FarmMap = (() => {
   const pinned = new Map();                                // each pin and bubble on the map now
   let last = new Map();                                    // where each thing was a frame ago
   function drawPins(settling) {
-    const groups = [], taken = [], up = near(), quiet = map.getZoom() < far + .35, on = t => kinds.includes(t.type), mixed = kinds.length > 1;
+    const groups = [], taken = [], up = near(), quiet = map.getZoom() < far + .35, on = t => kinds.includes(t.type);
     for (const t of things) {
       const w = where(t);
       if (t !== open && (!(on(t) || (attention && needs(t) && !quiet)) || (up && w.room && w.room.floor !== floorNow(w.room.place)))) continue;
-      const at = held?.t === t ? held.at : w.at, afar = !up && !w.outside && homeOf(t), home = afar && on(t) && !mixed && afar;
+      const at = held?.t === t ? held.at : w.at, afar = !up && !w.outside && homeOf(t), home = afar && on(t) && afar;
       if (t === open) groups.push({ at, q: point(at), list: [t], alone: true });
       if (!home && (t === open || (afar && !needs(t)))) continue;
       const q = point(at), g = groups.find(g => !g.alone && (home ? g.place === home : !g.place && g.q.distanceTo(q) < 20));
@@ -550,8 +570,9 @@ const FarmMap = (() => {
     for (const g of groups) {
       const { list, place, alone } = g, t = list[0], many = list.length > 1, number = !!place || many;
       const key = place ? 'in ' + place.id : list.map(t => t.id).join(' ');
-      const sorts = Object.keys(DOTS).map(k => [k, list.filter(x => x.type === k)]).filter(([, all]) => all.length), need = !place && list.every(needs);
-      const count = all => all.length - (place ? all.filter(missing).length : 0), w = need ? 14 : sorts.reduce((n, [k]) => n + (SIGN[k] ? 21 : 14), 0), own = place ? outline(place.id) : [];
+      const part = (names, of) => names.map(k => [k, list.filter(x => of(x) === k)]).filter(([, all]) => all.length);
+      const sorts = part(Object.keys(KIND), x => KIND[x.type] ? x.type : 'Photo'), teams = part([...Object.keys(GROUPS), ''], x => about(x.type).group || ''), need = !place && list.every(needs);
+      const count = all => all.length - (place ? all.filter(missing).length : 0), w = need ? 14 : teams.reduce((n, [k]) => n + (k ? 21 : 14), 0), own = place ? outline(place.id) : [];
       let p = pinned.get(key), q = g.q;
       if (p && p.t !== t) { leave(p.m); pinned.delete(key); p = null; }
       if (own.length) {   // above the building. When another one is there: on it if it is big enough, or beside it
@@ -565,9 +586,10 @@ const FarmMap = (() => {
         q = tries[g.pick];
       }
       taken.push(around(q, number ? w : 9, 12));
-      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : MANY[k] || k).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
-      const flag = !need && list.some(needs), color = k => `style="--dot:${need ? NEED : DOTS[k] || DOTS.Photo}"`, wide = number ? Math.max(40, w * 2) : 40;
-      const html = number ? `<b>${need ? `<u class="need" ${color()}>${list.length}</u>` : sorts.map(([k, all]) => `<u ${color(k)}>${SIGN[k] || ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>` : `<b ${SIGN[t.type] ? 'class="sign" ' : ''}${color(t.type)}>${SIGN[t.type] || ''}</b>`;
+      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
+      const flag = !need && list.some(needs), wide = number ? Math.max(40, w * 2) : 40, team = GROUPS[about(t.type).group];
+      const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : about(all[0].type).color)}">${k ? GROUPS[k].sign : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
+        : `<b ${team ? 'class="sign" ' : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
       const at = own.length ? fromPoint(q) : g.at;
       if (!p) {
         const m = new Label(at, { alt: says, zIndexOffset: 1000, icon: L.divIcon({ className: `pin${number ? ' count' : ''}`, iconSize: [wide, 40], html }) });
@@ -778,24 +800,29 @@ const FarmMap = (() => {
   }
 
   const called = t => /^FE-/.test(t.id) ? t.id : t.type;
-  /** One switch for each kind of thing. When the app opens only "Needs attention" is on. */
-  let filtersShown = '';
+  /** Map views: a switch for what needs somebody, then one for each group. A group folds open to its kinds. When the app opens only "Needs attention" is on. */
+  let filtersShown = '', unfolded = '';
   function drawFilters() {
-    const all = Object.keys(DOTS).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention]);
+    const all = Object.keys(KIND).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention, unfolded]);
     if (key === filtersShown) return;
     filtersShown = key;
-    const button = (name, color, pressed, flip, sign = '') => {
-      const b = el('button', { type: 'button', ariaPressed: String(pressed), onclick: () => {
-        flip();
-        if (open && !kinds.includes(open.type) && !(attention && needs(open))) show(null); else draw();
-      } }, el('i'), name);
-      b.firstChild.style.setProperty('--dot', color);
-      b.firstChild.innerHTML = sign;
-      return b;
-    };
-    const one = k => button(MANY[k] || k, DOTS[k], kinds.includes(k), () => { kinds = kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k]; }, SIGN[k]), safe = SAFETY.filter(k => all.includes(k));
-    $('filters').replaceChildren(button('Needs attention', NEED, attention, () => { attention = !attention; }),
-      ...all.filter(k => !SAFETY.includes(k)).map(one), ...(safe.length ? [el('h3', { textContent: 'Safety' }), ...safe.map(one)] : []));
+    const kept = document.activeElement?.closest?.('#filters') && document.activeElement.dataset.key;
+    const dot = (color, sign) => { const i = el('i'); i.style = tint(color); i.innerHTML = sign; return i; };
+    const flip = change => () => { change(); if (open && !kinds.includes(open.type) && !(attention && needs(open))) show(null); else draw(); };
+    const set = (list, on) => flip(() => { kinds = [...kinds.filter(k => !list.includes(k)), ...(on ? list : [])]; });
+    const button = (key, on, tap, ...inside) => { const b = el('button', { type: 'button', ariaPressed: String(on), onclick: tap }, ...inside, el('s')); b.dataset.key = key; return b; };
+    const one = k => button(k, kinds.includes(k), set([k], !kinds.includes(k)), dot(about(k).color, about(k).sign), about(k).many);
+    const groups = Object.entries(GROUPS).map(([name, g]) => [name, g, all.filter(k => about(k).group === name)]).filter(([, , own]) => own.length).map(([name, g, own]) => {
+      const on = own.some(k => kinds.includes(k)), is = unfolded === name;
+      const fold = el('button', { type: 'button', className: 'fold', ariaExpanded: String(is), onclick: () => { unfolded = is ? '' : name; drawFilters(); } }, dot(g.color, g.sign), name);
+      const whole = button('all ' + name, on, set(own, !on));
+      fold.dataset.key = 'fold ' + name;
+      whole.ariaLabel = name;
+      whole.className = 'whole';
+      return el('div', {}, el('div', { className: 'head' }, fold, whole), el('div', { className: 'own', hidden: !is }, ...own.map(one)));
+    });
+    $('filters').replaceChildren(button('needs', attention, flip(() => { attention = !attention; }), dot(NEED, ''), 'Needs attention'), ...groups, ...all.filter(k => !about(k).group).map(one));
+    if (kept) [...$('filters').querySelectorAll('button')].find(b => b.dataset.key === kept)?.focus({ preventScroll: true });
   }
 
   // A phone can keep the app open for days. After half an hour away, what needs somebody shows again.
