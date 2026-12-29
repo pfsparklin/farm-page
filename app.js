@@ -49,6 +49,34 @@ const metres = (a, b) => {
   return Math.hypot(x, y) * 6371000;
 };
 
+// ---------- two looks, Basic and Fancy ----------
+// Both dress the same page: a class on <html>, and fancy.css. The class is set in the head already, so nothing flashes.
+const fancy = () => document.documentElement.classList.contains('fancy');
+const INK = { false: ['#ffffff', '#121816'], true: ['#eceeec', '#1c1e1f'] };   // the phone's own bar above the page
+function dressed() {
+  document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => { m.content = INK[fancy()][i]; });
+  for (const b of $('lookBy').querySelectorAll('button')) b.ariaPressed = String((b.textContent === 'Fancy') === fancy());
+  tabs();
+}
+/** The lowest row of the Fancy menu. It never moves: what it opens comes above it. */
+function tabs() {
+  for (const b of $('tabs').children) { const to = $(b.dataset.for); b.hidden = to.hidden; if (to.tagName === 'DETAILS') b.ariaPressed = String(to.open); }
+}
+function turnTo(id) {
+  for (const x of ['mapFold', 'setFold']) $(x).open = x === id;
+  tabs();
+}
+for (const b of $('tabs').children) b.onclick = () => $(b.dataset.for).tagName === 'DETAILS' ? turnTo(b.dataset.for) : $(b.dataset.for).click();
+$('lookBy').append(...['Basic', 'Fancy'].map(t => el('button', { type: 'button', textContent: t, onclick: () => {
+  if ((t === 'Fancy') === fancy()) return;
+  try { localStorage.look = t.toLowerCase(); } catch {}
+  document.documentElement.classList.toggle('fancy', t === 'Fancy');
+  turnTo('setFold');                                       // still open at the switch, so one tap goes back
+  dressed();
+  dispatchEvent(new Event('resize'));                      // the round button has its own spot in each look
+  show();
+} })));
+
 // ---------- the slim bar at the top, for what takes longer than a moment ----------
 // The page itself shows it from the first instant, so a slow opening never looks stuck. It waits a third of a second, so quick things show nothing.
 let waits = 1;                           // the opening
@@ -659,9 +687,11 @@ document.querySelector('main').onclick = e => { if (e.target === e.currentTarget
 for (const [id, to] of [['goList', 'list'], ['goRecent', 'recent'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
 {
   // The round button slides wherever it is out of the way. Its spot is kept as a part of the screen, so it fits when the phone is turned.
-  const take = $('take'), SIZE = 48, EDGE = 8, clamp = (v, most) => Math.max(EDGE, Math.min(most - SIZE - EDGE, v));
-  let at = JSON.parse(localStorage.getItem('takeAt') || 'null') || [.94, .8], from = null, slid = 0;
-  const put = () => { take.style.left = clamp(at[0] * innerWidth - SIZE / 2, innerWidth) + 'px'; take.style.top = clamp(at[1] * innerHeight - SIZE / 2, innerHeight) + 'px'; };
+  const take = $('take'), EDGE = 8;
+  let SIZE, at, from = null, slid = 0;
+  const key = () => fancy() ? 'takeAtFancy' : 'takeAt', clamp = (v, most) => Math.max(EDGE, Math.min(most - SIZE - EDGE, v));
+  const put = () => { SIZE = fancy() ? 54 : 48; at = JSON.parse(localStorage.getItem(key()) || 'null') || (fancy() ? [1 - 45 / innerWidth, 1 - 45 / innerHeight] : [.94, .8]); lay(); };
+  const lay = () => { take.style.left = clamp(at[0] * innerWidth - SIZE / 2, innerWidth) + 'px'; take.style.top = clamp(at[1] * innerHeight - SIZE / 2, innerHeight) + 'px'; };
   put();
   addEventListener('resize', put);
   take.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, at, moves: false }; take.setPointerCapture(e.pointerId); });
@@ -672,10 +702,10 @@ for (const [id, to] of [['goList', 'list'], ['goRecent', 'recent'], ['goFeedback
     from.moves = true;
     const box = [clamp(from.at[0] * innerWidth - SIZE / 2, innerWidth), clamp(from.at[1] * innerHeight - SIZE / 2, innerHeight)];
     at = [(clamp(box[0] + x, innerWidth) + SIZE / 2) / innerWidth, (clamp(box[1] + y, innerHeight) + SIZE / 2) / innerHeight];
-    put();
+    lay();
   });
   for (const kind of ['pointerup', 'pointercancel']) take.addEventListener(kind, () => {
-    if (from?.moves) { slid = Date.now(); localStorage.setItem('takeAt', JSON.stringify(at)); }
+    if (from?.moves) { slid = Date.now(); localStorage.setItem(key(), JSON.stringify(at)); }
     from = null;
   });
   take.onclick = () => { if (Date.now() - slid > 300) ask(take, FarmMap.looking); };
@@ -764,6 +794,7 @@ const called = e => {
   const { name, plain } = REPORTS[e.report] || {}, t = (e.thing || wordsOf(e)).replace(/\s+/g, ' ') || (plain || !name ? { Problem: 'Problem', Photo: 'Photo', Note: 'Note' }[e.kind] || e.kind : name);
   return t.length > 60 ? t.slice(0, 58).trim() + '…' : t;
 };
+const shortOf = called;                 // map.js has a "called" of its own
 /** A line of the Farm Log as a report. */
 function fromLog(l) {
   const lead = (l.note.match(LEAD) || [''])[0], rest = l.note.slice(lead.length);
@@ -1008,6 +1039,7 @@ async function show(now) {
   $('goFeedback').hidden = !can.includes('feedback');
   $('goPhones').hidden = !can.includes('phones');
   $('mapFold').hidden = !full;
+  tabs();
   if (!full) $('views').hidden = !front;                   // with no map, the menu is simply the page
   else if (!document.body.classList.contains('full')) $('views').hidden = true;
   // A discarded report can come back: for a minute with a button on the map, and then for a while longer from the menu.
@@ -1181,6 +1213,7 @@ const begin = () => beginning ||= (async () => {
 });
 
 addEventListener('DOMContentLoaded', async () => {    // once map.js and places.js are here too
+  dressed();
   await connect();
   places = await Store.get('places') || [];
   can = await Store.get('can') || [];

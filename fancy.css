@@ -1,0 +1,125 @@
+/* The Fancy look: solid gray bars instead of lines, floating cards, one green button on each, and the menu as signs at the bottom.
+   It only dresses the page. What the page does is the same in both looks. Everything here starts with .fancy, so Basic never sees it. */
+.fancy { --bg:#eceeec; --box:#fff; --line:#0000; --rule:#14241f1f; --ink:#17201c; --soft:#4b5852; --go:#256f39; --auto:#256f39; --goInk:#fff; --go1:#2a8243; --go2:#1f6a35; --s1:#f6f8f6; --s2:#e4e8e5; --bar:#fff; --inner:#eef1ee; --on:#cdd8d1; --grip:#a3aea8;
+  --shine: inset 0 1px 0 #fff, 0 1px 2px #14241f24; --lift: inset 0 1px 0 #fff, 0 8px 28px #14241f59; --knob: inset 0 1px 0 #fff, 0 3px 10px #14241f52;
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); --pen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4L16 5l3 3L8 19z'/%3E%3C/svg%3E"); --dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h.01M12 12h.01M19 12h.01'/%3E%3C/svg%3E"); --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); --undo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6L4 11l5 5M4 11h10a6 6 0 0 1 0 12h-1'/%3E%3C/svg%3E"); --warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3zM12 10v4M12 17h.01'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  .fancy { --bg:#1c1e1f; --box:#2d3133; --rule:#ffffff1f; --ink:#fff; --soft:#aab1b4; --go:#7ee29a; --auto:#7ee29a; --goInk:#06210f; --go1:#8bf0a8; --go2:#4fbf72; --s1:#2a2e30; --s2:#1c1e1f; --bar:#363c3e; --inner:#2a2e30; --on:#5d676b; --grip:#6b7376;
+    --mapBack:#141617; --grass:#1b201d; --field:#222b25; --edge:#38463d; --shine: inset 0 1px 0 #ffffff14; --lift: inset 0 1px 0 #ffffff2e, 0 12px 36px #000c; --knob: inset 0 1px 0 #ffffff2e, 0 6px 18px #000b; }
+}
+/* Buttons, lists and boxes are quiet bars. */
+.fancy button, .fancy select, .fancy textarea, .fancy input, .fancy .open { border-width: 0; border-radius: 12px; }
+.fancy #card button:not(.main, .quiet, #close, #back, #snap, .shot, .danger, #discard, #cancel, #skip, #gallery, #resume, [aria-pressed]), .fancy #card select, .fancy #card input, .fancy #card textarea, .fancy .open { background-color: var(--bar); box-shadow: var(--shine); }
+.fancy .main, .fancy #save { background: linear-gradient(var(--go1), var(--go2)); color: var(--goInk); box-shadow: inset 0 1px 0 #ffffff66, 0 3px 10px #0005; border-radius: 13px; }
+.fancy #fixed, .fancy #card .danger { border-radius: 13px; }
+.fancy .main::before, .fancy #placeBox > .main::before { background: currentColor; }
+.fancy #card .quiet:not(#back) { color: var(--soft); }
+.fancy .acts .quiet { background: var(--bar); box-shadow: var(--shine); }
+/* Every page is a card. */
+.fancy .carded main::after { background: #0009; }
+.fancy .carded #card { background: linear-gradient(var(--s1) 60px, var(--s2) 340px); border-radius: 22px; box-shadow: var(--lift); }
+.fancy #top { background: var(--s1); border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 #ffffff1f; }
+.fancy #cardName, .fancy .full #name { letter-spacing: -.015em; }
+.fancy #card details { border: 0; }
+.fancy #card summary { background: var(--bar); box-shadow: var(--shine); border-radius: 12px; margin: 3px 0; padding: .45rem .9rem; }
+.fancy #card details details summary { background: var(--inner); }
+.fancy #card details[open] > :not(summary) { margin-top: .5rem; }
+.fancy #card .track { border: 0; }
+.fancy #card .track > summary { background: none; box-shadow: none; margin: 0; padding: .3rem 0; }
+@media (min-width: 341px) { .fancy .mine > div, .fancy #placeBox .mine > div { padding: .25rem .5rem .9rem; } }
+@media (max-width: 340px) { .fancy #card summary { padding: .45rem .5rem; gap: .35rem; } }
+.fancy .breakers li, .fancy .was { border-color: var(--rule); }
+.fancy #card .words { gap: 6px; }
+.fancy #card .words button { text-decoration: none; padding: .4rem .8rem; }
+.fancy #placeBox .plan { background: none; }
+.fancy #spotBox { background: none; }
+.fancy #spotMap { border: 0; border-radius: 14px; }
+.fancy #spotMap .leaflet-control-zoom a { background: var(--bar); color: var(--ink); border: 0; }
+.fancy #card #shots .box, .fancy #card #more { border: 0; background: var(--bar); box-shadow: var(--shine); }
+.fancy #shots .shot, .fancy #shots img { border-radius: 12px; }
+.fancy #note { padding: .7rem .9rem; }
+.fancy #card .choices button[aria-pressed=true], .fancy #kind button[aria-pressed=true] { background: var(--on); color: var(--ink); }
+.fancy .choices button[aria-pressed=false], .fancy #kind button[aria-pressed=false] { background: var(--bar); box-shadow: var(--shine); }
+/* Two or three words in one bar. */
+.fancy #card .onlyBy, .fancy #groups { border: 0; border-radius: 12px; background: var(--bar); box-shadow: var(--shine); padding: 3px; gap: 3px; }
+.fancy .onlyBy button, .fancy #groups button { border: 0; border-radius: 9px; }
+.fancy .onlyBy button[aria-pressed=true], .fancy #groups button[aria-pressed=true] { background: var(--on); color: var(--ink); }
+/* What lies on the map. */
+.fancy #map .turn, .fancy .full #back { background: linear-gradient(var(--s1), var(--s2)); color: var(--ink); border-radius: 14px; box-shadow: var(--knob); }
+.fancy #map .me svg { stroke: var(--ink); }
+.fancy #map .menu { position: fixed; left: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0; min-width: 54px; min-height: 54px; border-radius: 27px !important; }
+.fancy #map .menu:has(span:not(:empty)) { padding: .4rem 1.1rem; }
+.fancy #map .menu i { border-color: var(--ink); background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; border-width: 2px 0; }
+.fancy #take { width: 54px; height: 54px; background: linear-gradient(var(--go1), var(--go2)); box-shadow: inset 0 1px 0 #ffffff80, 0 6px 16px #0008; border-radius: 50%; }
+.fancy #take::before { inset: 11px; background: var(--goInk); }
+.fancy .full:has(#views:not([hidden])) #take { visibility: hidden; }
+.fancy .full #says { left: 18px; right: 18px; bottom: calc(82px + env(safe-area-inset-bottom)); }
+.fancy .full #says > * { border-radius: 12px; box-shadow: var(--knob); }
+.fancy #start { background: linear-gradient(var(--s1), var(--s2)); border-radius: 18px; padding: 8px; gap: 6px; box-shadow: var(--lift); }
+.fancy #start button { background: var(--bar); box-shadow: var(--shine); border: 0; border-radius: 12px; }
+/* The card of a pin or a place, and the menu: both float at the bottom. */
+.fancy .full #pin, .fancy .full #views { left: 10px; right: 10px; padding: 10px 12px 12px; border-radius: 22px; color: var(--ink); background: linear-gradient(var(--s1), var(--s2)); box-shadow: var(--lift); }
+.fancy .full #pin:not(:empty), .fancy .full #views:not([hidden]) { animation: rise .16s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .fancy .full #pin, .fancy .full #views { animation: none !important; } }
+.fancy .full #pin { left: 0; right: 0; width: min(100% - 20px, 34rem); margin: 0 auto 10px; gap: 7px; align-items: stretch; }
+.fancy .full #pin::before, .fancy .full #views::before { content: ""; order: -4; flex: 0 0 5px; height: 5px; margin: -2px 0 3px; background: linear-gradient(var(--grip), var(--grip)) center / 44px 5px no-repeat; }
+.fancy .full #pin::before { flex: 0 0 100%; }
+.fancy #pin > * { overflow-wrap: anywhere; }
+.fancy .full #pin > .sg { order: -3; flex: 0 0 34px; }
+.fancy .full #pin > h2 { order: -2; flex: 1 1 calc(100% - 47px); min-width: 0; padding: 0; align-self: center; font-size: 1.2rem; line-height: 1.25; letter-spacing: -.015em; }
+.fancy .full #pin > .sg + h2 { flex-basis: calc(100% - 88px); }
+.fancy .full #pin > .x { font-size: 0; padding: 0; display: grid; order: -1; position: static; flex: 0 0 40px; width: 40px; min-height: 40px; height: 40px; margin: -3px -4px -3px 0; color: var(--soft); background: none; box-shadow: none; }
+.fancy #pin > .x::before, .fancy #pin > .x::after { height: 2.5px; }
+.fancy #pin > p { color: var(--ink); }
+.fancy #pin > h2 + p, .fancy #pin > .soft { color: var(--soft); }
+.fancy .full #pin:not(.card) { max-height: 62dvh; }
+.fancy .full #pin > .breakers { flex-basis: 100%; }
+.fancy #pin > button:not(.x) { flex: 1 1 4.6rem; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: .3rem .4rem; border-radius: 13px; background: var(--bar); box-shadow: var(--shine); font: 500 .85rem/1.1 var(--text); }
+.fancy #pin > button[class*=ic-]::before { content: ""; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 0; transform: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.ic-check { --ic: var(--check); } .ic-pen { --ic: var(--pen); } .ic-more { --ic: var(--dots); } .ic-x { --ic: var(--cross); } .ic-undo { --ic: var(--undo); } .ic-warn { --ic: var(--warn); }
+.fancy #pin > button.go { flex: 2.5 1 auto !important; width: auto; height: auto; min-height: 56px; flex-direction: row; gap: .45rem; padding: .3rem .7rem; border-radius: 13px; background: linear-gradient(var(--go1), var(--go2)); color: var(--goInk); box-shadow: inset 0 1px 0 #ffffff66, 0 3px 10px #0005; font: 650 1.02rem/1.15 var(--text); }
+.fancy #pin > .make::before { width: 24px; height: 24px; background: currentColor; }
+.fancy #pin > .pick { flex: 1 1 100% !important; flex-direction: row; justify-content: flex-start; min-height: 48px; gap: .7rem; padding: .3rem .8rem; font: 500 1rem/1.25 var(--text); text-align: left; }
+.fancy .pick > .sg { order: -1; width: 28px; height: 28px; }
+/* A sign, the same as on the map. */
+.fancy .sg, .fancy .tile > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--dot); color: var(--sign); }
+.fancy .sg svg, .fancy .tile svg { width: 60%; height: 60%; fill: currentColor; display: block; }
+.fancy .sg svg.lines, .fancy .tile svg.lines { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fancy .sg.ring { --own: color-mix(in srgb, var(--dot) 80%, #000); background: none; border: 2px dashed var(--own); color: var(--own); }
+/* The menu. */
+.fancy .full #views { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); min-width: 0; max-width: 34rem; margin: 0 auto; max-height: calc(100dvh - 90px); display: flex; flex-direction: column; }
+.fancy .full #views > * { flex: none; }
+.fancy .full #goList, .fancy .full #goRecent, .fancy .full #views summary { display: none; }
+.fancy #views button { border-radius: 12px; }
+.fancy .full #floors { display: flex; flex-wrap: wrap; gap: 7px; border: 0; }
+.fancy .full #floors:not(:empty) { margin-bottom: 10px; }
+.fancy .full #views #floors button { flex: 1 1 auto; width: auto; justify-content: center; padding: .25rem .6rem; background: var(--bar); box-shadow: var(--shine); }
+.fancy .full #views #floors button[aria-pressed=true] { background: var(--on); }
+.fancy .full #views #floors button::after { content: none; }
+.fancy .full #filters { display: grid; gap: 7px; }
+.fancy .tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 7px; }
+.fancy .full #views #filters .tiles button { display: grid; justify-items: center; justify-content: stretch; align-content: center; gap: 5px; min-height: 68px; padding: 8px 2px; border: 0 !important; border-radius: 13px; background: var(--bar); color: var(--soft); box-shadow: var(--shine); text-align: center; font: 500 min(.8rem, 3.7vw)/1.15 var(--text); overflow-wrap: normal; }
+.fancy .full #views #filters .tiles button::after { content: none; }
+.fancy .tiles .tile > i, .fancy .tiles .sg { width: 32px; height: 32px; opacity: .5; }
+.fancy .tiles i:empty { background: var(--dot) !important; }
+.fancy .full #views #filters .tiles button[aria-pressed=true] { --edge2: color-mix(in srgb, var(--dot) 85%, #000); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 2.5px var(--edge2); }
+.fancy .tiles [aria-pressed=true] > i { opacity: 1; }
+.fancy #satellite { --dot: #7d8b91; --sign: #fff; }
+.fancy .full #views #setFold > :not(summary) { margin: 0 0 6px; }
+.fancy .full #views #setFold button, .fancy .full #views > #undo { background: var(--bar); box-shadow: var(--shine); padding: .25rem .9rem; }
+.fancy .full #views > #undo { margin-bottom: 7px; }
+.fancy .full #views #lookBy { padding: 3px 3px 3px .9rem; min-height: 48px; border-radius: 12px; background: var(--bar); box-shadow: var(--shine); gap: 3px; }
+.fancy .full #views #lookBy span { padding: 0; }
+.fancy .full #views #lookBy button { border: 0; border-radius: 9px; overflow-wrap: normal; padding: .15rem min(.9rem, 3.4vw); background: none; box-shadow: none; }
+.fancy .full #views #lookBy button[aria-pressed=true] { background: var(--on); color: var(--ink); }
+.fancy #version { padding: .3rem .9rem 0; }
+.fancy .full #tabs { display: flex; margin: 10px -4px -4px; }
+.fancy .full #views #tabs button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; justify-content: stretch; gap: 3px; min-height: 52px; padding: 7px 0; color: var(--soft); font: 500 min(.8rem, 3.9vw)/1.1 var(--text); text-align: center; }
+.fancy #tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fancy .full #views #tabs button::after { content: none; }
+.fancy .full #views #tabs button[aria-pressed=true] { color: var(--ink); background: var(--on); font-weight: 600; }
+@media (prefers-color-scheme: dark) {
+  .fancy .sg.ring { --own: color-mix(in srgb, var(--dot) 60%, #fff); }
+  .fancy .full #views #filters .tiles button[aria-pressed=true] { --edge2: color-mix(in srgb, var(--dot) 72%, #fff); }
+}

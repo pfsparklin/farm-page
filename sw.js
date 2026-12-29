@@ -1,7 +1,7 @@
 // Lets the page open with no signal, and finishes sending after the page is closed.
 importScripts('store.js');
-const CACHE = 'farm-6f085b664e';   // publish.sh fills this in, so every release is taken as a whole
-const FILES = ['./', 'app.js', 'map.js', 'places.js', 'photos.js', 'names.js', 'store.js', 'style.css', 'leaflet.js', 'leaflet-rotate.js', 'leaflet.css', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'farm-1d24532f45';   // publish.sh fills this in, so every release is taken as a whole
+const FILES = ['./', 'app.js', 'map.js', 'places.js', 'photos.js', 'names.js', 'store.js', 'style.css', 'fancy.css', 'leaflet.js', 'leaflet-rotate.js', 'leaflet.css', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));

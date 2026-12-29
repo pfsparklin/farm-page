@@ -138,7 +138,7 @@ const FarmMap = (() => {
   function views(open) {
     if (!document.body.classList.contains('full')) return;   // with no map, the menu is simply the page
     $('views').hidden = !open;
-    if (open) $('mapFold').open = $('setFold').open = false;
+    if (open) turnTo(fancy() ? 'mapFold' : '');             // the Fancy menu starts with what the map shows
     if (menu) menu.ariaExpanded = String(open);
   }
 
@@ -209,7 +209,7 @@ const FarmMap = (() => {
       return menu;
     };
     button.addTo(map);
-    $('satellite').onclick = async () => { satellite = !satellite; views(false); look(); Store.set('satellite', satellite); };
+    $('satellite').onclick = async () => { satellite = !satellite; if (!fancy()) views(false); look(); Store.set('satellite', satellite); };
     map.on('movestart click', () => views(false));
     const finder = L.control({ position: 'topright' });
     finder.onAdd = () => {
@@ -555,6 +555,8 @@ const FarmMap = (() => {
 
   /** What needs somebody has an amber dot as soon as you leave the whole farm. A kind switched on
       in Map views shows all of its things: from afar one bubble with a count for each building, up close a dot each. */
+  /** The sign on a bubble: the group's, or that of the one kind that is switched on in it. */
+  const signOf = group => { const on = kinds.filter(k => about(k).group === group && things.some(t => t.type === k)); return on.length === 1 ? about(on[0]).sign : GROUPS[group].sign; };
   const pinned = new Map();                                // each pin and bubble on the map now
   let last = new Map();                                    // where each thing was a frame ago
   function drawPins(settling) {
@@ -590,7 +592,7 @@ const FarmMap = (() => {
       taken.push(around(q, number ? w : 9, 12));
       const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t) + (t.guess ? ', not checked yet' : '');
       const flag = !need && list.some(needs), wide = number ? Math.max(40, w * 2) : 40, team = GROUPS[about(t.type).group];
-      const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : all.every(needs) ? NEED : about(all[0].type).color)}">${k ? GROUPS[k].sign : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
+      const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : all.every(needs) ? NEED : about(all[0].type).color)}">${k ? signOf(k) : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
         : `<b ${team ? `class="sign${t.guess ? ' guess' : ''}" ` : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
       const at = own.length ? fromPoint(q) : g.at;
       if (!p) {
@@ -629,7 +631,7 @@ const FarmMap = (() => {
 
   // First the buildings, always and in bold. Second the paddock numbers and the Garden, all at once or none. Third the rest, once you zoom in.
   const rank = p => p.type === 'Building' ? 1 : p.type === 'Paddock' || p.type === 'Garden' ? 2 : 3;
-  let big = 1, small = 1;                                   // the letters of the rooms, and of the names on the farm
+  let letters = 1, big = 1, small = 1;                                   // the letters of the rooms, and of the names on the farm
   /** Phones can enlarge all letters by themselves. This measures how much, follows it up to a point, and keeps names from running into each other. */
   function letterSize() {
     const probe = el('span', { className: 'probe', textContent: 'Equestrian Center' });
@@ -638,6 +640,7 @@ const FarmMap = (() => {
     const phone = probe.offsetWidth / pen.measureText(probe.textContent).width || 1, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
     probe.remove();
     big = Math.min(phone * rem, 1.25);
+    letters = phone * rem;
     box.parentElement.style.setProperty('--big', big / phone);
     box.parentElement.style.setProperty('--even', 1 / phone);
     box.parentElement.style.setProperty('--name', (small = Math.min(big, .95)) / phone);
@@ -803,9 +806,9 @@ const FarmMap = (() => {
 
   const called = t => /^FE-/.test(t.id) ? t.id : t.type;
   /** Map views: a switch for what needs somebody, then one for each group. A group folds open to its kinds. When the app opens only "Needs attention" is on. */
-  let filtersShown = '', unfolded = [];
+  let filtersShown = '', unfolded = [], entire = '';          // "entire": the group that was just switched on, all of it
   function drawFilters() {
-    const all = Object.keys(KIND).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention, unfolded]);
+    const all = Object.keys(KIND).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention, unfolded, fancy() && [innerWidth, letters, $('satellite').hidden]]);
     if (key === filtersShown) return;
     filtersShown = key;
     const kept = document.activeElement?.closest?.('#filters') && document.activeElement.dataset.key;
@@ -813,6 +816,12 @@ const FarmMap = (() => {
     const flip = change => () => { change(); if (open && !kinds.includes(open.type) && !(attention && needs(open))) show(null); else draw(); };
     const set = (list, on) => flip(() => { kinds = [...kinds.filter(k => !list.includes(k)), ...(on ? list : [])]; });
     const button = (key, on, tap, ...inside) => { const b = el('button', { type: 'button', ariaPressed: String(on), onclick: tap }, ...inside, el('s')); b.dataset.key = key; return b; };
+    if (fancy()) signs(all, dot, flip, set);
+    else rows(all, dot, flip, set, button);
+    if (kept) [...$('filters').querySelectorAll('button')].find(b => b.dataset.key === kept)?.focus({ preventScroll: true });
+  }
+  function rows(all, dot, flip, set, button) {
+    $('filters').after($('satellite'));                    // out of the signs first, or it goes away with them
     const one = k => button(k, kinds.includes(k), set([k], !kinds.includes(k)), dot(about(k).color, about(k).sign), about(k).many);
     const groups = Object.entries(GROUPS).map(([name, g]) => [name, g, all.filter(k => about(k).group === name)]).filter(([, , own]) => own.length).map(([name, g, own]) => {
       const on = own.some(k => kinds.includes(k)), is = unfolded.includes(name);
@@ -824,7 +833,35 @@ const FarmMap = (() => {
       return el('div', {}, el('div', { className: 'head' }, fold, whole), el('div', { className: 'own', hidden: !is }, ...own.map(one)));
     });
     $('filters').replaceChildren(button('needs', attention, flip(() => { attention = !attention; }), dot(NEED, ''), 'Needs attention'), ...groups, ...all.filter(k => !about(k).group).map(one));
-    if (kept) [...$('filters').querySelectorAll('button')].find(b => b.dataset.key === kept)?.focus({ preventScroll: true });
+  }
+  /** The Fancy menu: the same switches as signs. Right after a whole group was switched on, a tap on one kind leaves only that one. From then on each tap adds one or takes it away.
+     The kinds of one group lie above the groups, so the sign that was tapped stays under the finger. */
+  const SHORT = { Extinguisher: 'Extinguishers', 'First aid kit': 'First aid', 'Water shutoff': 'Shutoffs', 'Yard hydrant': 'Hydrants', 'Fence energizer': 'Energizers', 'Breaker panel': 'Panels' };
+  function signs(all, dot, flip, set) {
+    const tile = (key, on, tap, color, sign, text, name) => { const b = el('button', { type: 'button', className: 'tile', ariaPressed: String(on), ariaLabel: name, onclick: tap }, dot(color, sign), text); b.style = tint(color); b.dataset.key = key; return b; };
+    const teams = Object.entries(GROUPS).map(([name, g]) => [name, g, all.filter(k => about(k).group === name)]).filter(([, , own]) => own.length);
+    const groups = teams.map(([name, g, own]) => {
+      const on = own.some(k => kinds.includes(k)), is = unfolded.includes(name), opens = own.length > 1;
+      const b = tile('all ' + name, on, () => {              // off: on, with its kinds. On with its kinds folded away: they show. Else off.
+        if (on && opens && !is) { unfolded = [name]; return drawFilters(); }
+        unfolded = !on && opens ? [name] : unfolded.filter(x => x !== name);
+        entire = on ? '' : name;
+        set(own, !on)();
+      }, g.color, g.sign, name, name);
+      if (opens) b.ariaExpanded = String(is);
+      return b;
+    });
+    const open = teams.filter(([name]) => unfolded.includes(name)).at(-1)?.[2] || [];
+    const grid = (list, className) => { const d = el('div', { className: 'tiles ' + className }, ...list); d.style.setProperty('--n', across(list.filter(b => !b.hidden).map(b => b.textContent))); return d; };
+    $('filters').replaceChildren(...(open.length > 1 ? [grid(open.map(k => tile(k, kinds.includes(k), () => { const alone = entire === about(k).group; entire = ''; alone ? set(open.filter(x => x !== k), false)() : set([k], !kinds.includes(k))(); }, about(k).color, about(k).sign, SHORT[k] || about(k).many, about(k).many)), 'own')] : []),
+      grid([tile('needs', attention, flip(() => { attention = !attention; }), NEED, '', 'Attention', 'Needs attention'), ...groups, ...all.filter(k => !about(k).group).map(k => tile(k, kinds.includes(k), set([k], !kinds.includes(k)), about(k).color, about(k).sign, about(k).many, about(k).many)), $('satellite')], 'teams'));
+  }
+  /** How many signs fit side by side, by their longest word. */
+  function across(names) {
+    const wide = Math.min(innerWidth - 20, 544 * letters) - 24, size = Math.min(12.8 * letters, innerWidth * .037), n = names.length;   // as in fancy.css
+    pen.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    const need = Math.max(...names.map(t => pen.measureText(t).width)) + 8;
+    return Math.max(1, Math.min(n < 5 ? n : n < 7 ? 3 : 4, innerWidth <= 340 ? 3 : 4, Math.floor((wide + 7) / (need + 7))));
   }
 
   // A phone can keep the app open for days. After half an hour away, what needs somebody shows again.
@@ -970,19 +1007,27 @@ const FarmMap = (() => {
 
   function choose(list) {
     show(null);
-    $('pin').replaceChildren(...list.map(t => el('button', { type: 'button', textContent: [called(t), t.spot || t.sub || (t.place ? placeName(t.place) : t.area)].join(', ') + (wrong(t) ? ` (${t.status})` : '') + (t.guess ? ', not checked yet' : ''), onclick: () => show(t) })));
+    $('pin').replaceChildren(...list.map(t => el('button', { type: 'button', textContent: [called(t), t.spot || t.sub || (t.place ? placeName(t.place) : t.area)].join(', ') + (wrong(t) ? ` (${t.status})` : '') + (t.guess ? ', not checked yet' : ''), className: 'pick', onclick: () => show(t) }, badge(t))));
   }
 
+  /** The sign of a thing, as on the map. Only the Fancy look shows it. */
+  const badge = t => { const i = el('i', { className: 'sg' + (t.guess ? ' ring' : '') }); i.style = tint(needs(t) ? NEED : about(t.type).color); i.innerHTML = about(t.type).sign; return i; };
   const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
   const title = t => el('h2', { textContent: called(t) === t.type ? t.type : `${t.type} ${t.id}` });
+  /** The first lines of a card. In the Fancy look a job has its own words on top, and below how it stands. */
+  function head(t) {
+    const job = fancy() && t.type === 'Problem' && Places.jobFor(t.entry);
+    if (!job) return [badge(t), title(t), ...line('', whereOf(t)), ...line('', t.spot)];
+    const what = asReport(job), text = what.note, short = shortOf(what);
+    return [badge(t), el('h2', { textContent: short }), ...line('', whereOf(t)), ...line('', text !== short ? text : ''), ...line('', t.spot && !text.includes(t.spot) ? t.spot : ''), el('p', { className: 'soft', textContent: [job.rank, job.status.toLowerCase()].filter(Boolean).join(', ') })];
+  }
   const closer = () => el('button', { type: 'button', className: 'x', textContent: 'Close', onclick: () => show(null) });
   const whereOf = t => [t.sub !== 'General' && t.sub, t.place ? placeName(t.place) : homeOf(t)?.name || t.area].filter(Boolean).join(', ');
 
-  /** The card under the map slides down and away with a finger. */
-  {
-    const card = $('pin');
+  /** The card under the map slides down and away with a finger. So does the Fancy menu. */
+  function slidesAway(card, close, may = () => true) {
     let from = null, by = 0;
-    card.addEventListener('touchstart', e => { from = e.touches.length === 1 && card.scrollTop <= 0 ? e.touches[0] : null; by = 0; }, { passive: true });
+    card.addEventListener('touchstart', e => { from = may() && e.touches.length === 1 && card.scrollTop <= 0 ? e.touches[0] : null; by = 0; }, { passive: true });
     card.addEventListener('touchmove', e => {
       if (!from) return;
       const down = e.touches[0].clientY - from.clientY;
@@ -992,19 +1037,21 @@ const FarmMap = (() => {
       card.style.transform = `translateY(${by}px)`;
     }, { passive: false });
     const letGo = () => {
-      if (by > 60) show(null);
+      if (by > 60) close();
       card.style.transform = '';
       from = null; by = 0;
     };
     card.addEventListener('touchend', letGo);
     card.addEventListener('touchcancel', letGo);
   }
+  slidesAway($('pin'), () => show(null));
+  slidesAway($('views'), () => views(false), fancy);
 
   /** Something breaks, or something new is put in: a report that starts at this pin, with its place, room and spot. What is private stays out of it. */
   function again(t, group, says, words = '') {
     const place = homeOf(t)?.id;
     if (!place || !can.includes('report') || ['Outlet', 'Breaker panel'].includes(t.type)) return [];
-    return [el('button', { type: 'button', textContent: says, onclick: () => {
+    return [el('button', { type: 'button', textContent: says, className: group === 'Problem' ? 'go ic-warn' : 'ic-pen', onclick: () => {
       show(null);
       newReport(plainOf(group), { place, rooms: Places.roomsOf(place).includes(t.sub) ? [t.sub] : [], ...(t.lat !== null && can.includes('spot') && { tap: { lat: t.lat, lng: t.lng } }), note: words, given: words, choose: group === 'Record' });
     } })];
@@ -1012,15 +1059,15 @@ const FarmMap = (() => {
   const broken = t => t.type === 'Problem' ? [] : again(t, 'Problem', 'Report a problem', /^FE-/.test(t.id) ? `Fire extinguisher ${t.id}: ` : `The ${t.type[0].toLowerCase()}${t.type.slice(1)}: `);
 
   /** Their own report behind this pin, open for changes: the words, the place, and whether it is a problem or a record. */
-  const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
+  const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', className: 'ic-pen', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
 
   /** The answer to a pin that somebody only thinks is there. */
   const answers = t => !can.includes('settle') ? [] : [...line('', 'If it is close by, hold the pin and slide it there first.'),
-    ...[['Found it', 'found'], ['Nothing here', 'nothing']].map(([textContent, to]) => el('button', { type: 'button', textContent, onclick: () => answer(t, to) }))];
+    ...[['Found it', 'found'], ['Nothing here', 'nothing']].map(([textContent, to]) => el('button', { type: 'button', textContent, className: to === 'found' ? 'go ic-check' : 'ic-x', onclick: () => answer(t, to) }))];
   /** Found: the pin becomes a solid one. Nothing there: it leaves the map. Undo asks again. */
   function answer(t, to) {
     const look = to => { t.guess = to !== 'found'; things = things.filter(x => x !== t); if (to !== 'nothing') things.push(t); };
-    const says = to === 'found' ? `${t.type}: found` : 'Taken off the map', undo = to !== 'open' && el('button', { type: 'button', textContent: 'Undo', onclick: () => answer(t, 'open') });
+    const says = to === 'found' ? `${t.type}: found` : 'Taken off the map', undo = to !== 'open' && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => answer(t, 'open') });
     look(to);
     show(null);
     if (undo) {
@@ -1046,10 +1093,10 @@ const FarmMap = (() => {
   function finish(t) {
     const job = Places.jobOf(t.entry);
     if (!job) return [];
-    return [el('button', { type: 'button', textContent: 'Mark done', onclick: async () => {
+    return [el('button', { type: 'button', textContent: 'Mark done', className: 'go ic-check', onclick: async () => {
       const wait = Places.mark(job);
       show(null);
-      const back = el('button', { type: 'button', textContent: 'Undo', onclick: async () => { $('pin').replaceChildren(); const no = await Places.mark({ ...job, status: 'Done' }); say(no || ''); draw(); } });
+      const back = el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: async () => { $('pin').replaceChildren(); const no = await Places.mark({ ...job, status: 'Done' }); say(no || ''); draw(); } });
       $('pin').replaceChildren(el('h2', { textContent: 'Done' }), ...line('', t.spot || whereOf(t)), back, ...again(t, 'Record', 'Add a record'), closer());
       setTimeout(() => { if (back.isConnected) $('pin').replaceChildren(); }, 15000);
       const no = await wait;
@@ -1067,8 +1114,8 @@ const FarmMap = (() => {
     open = t;
     peeked = null;
     $('pin').classList.remove('card');
-    $('pin').replaceChildren(...(t?.guess ? [el('h2', { textContent: `Is there ${/^[AEIOU]/.test(t.type) ? 'an' : 'a'} ${t.type[0].toLowerCase()}${t.type.slice(1)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [title(t), ...line('', whereOf(t)), ...line('', t.spot), ...(wrong(t) ? line('Status', t.status) : []),
-      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), el('button', { type: 'button', textContent: 'More', onclick: () => card(t) }), closer()] : []));
+    $('pin').replaceChildren(...(t?.guess ? [badge(t), el('h2', { textContent: `Is there ${/^[AEIOU]/.test(t.type) ? 'an' : 'a'} ${t.type[0].toLowerCase()}${t.type.slice(1)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [...head(t), ...(wrong(t) ? line('Status', t.status) : []),
+      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => card(t) }), closer()] : []));
     draw();
     if (t) reveal(where(t).at);
   }
@@ -1142,7 +1189,7 @@ const FarmMap = (() => {
   /** Everything about it, with its photos. */
   function card(t) {
     $('pin').classList.add('card');
-    $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
+    $('pin').replaceChildren(...head(t),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
       ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
       ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...change(t), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
@@ -1156,8 +1203,8 @@ const FarmMap = (() => {
     peeked = { place: id, room, at: at && (sure || near()) ? L.latLng(at) : null };
     if (peeked.at) tapped = new Label(peeked.at, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'drop', iconSize: [48, 56], iconAnchor: [24, 50], html: DROP }) }).addTo(map);
     $('pin').replaceChildren(el('h2', { textContent: room || placeName(id) }), ...line('', room && placeName(id)),
-      ...(can.includes('report') || can.includes('work') ? [el('button', { type: 'button', className: 'make', textContent: 'New report', onclick: e => ask(e.currentTarget, looking) })] : []),
-      el('button', { type: 'button', textContent: 'More', onclick: () => go({ name: 'place', place: id, ...(room && { room }) }) }), closer());
+      ...(can.includes('report') || can.includes('work') ? [el('button', { type: 'button', className: 'make go', textContent: 'New report', onclick: e => ask(e.currentTarget, looking) })] : []),
+      el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => go({ name: 'place', place: id, ...(room && { room }) }) }), closer());
     if (!sure) reveal(at);
   }
 
@@ -1216,7 +1263,7 @@ const FarmMap = (() => {
   function drop(t, to, room = roomAt(t, to), back) {
     const was = { lat: t.lat, lng: t.lng, sub: t.sub }, mine = t.moved = {};
     Object.assign(t, to, room && { sub: room });
-    const undo = !back && was.lat !== null && el('button', { type: 'button', textContent: 'Undo', onclick: () => drop(t, { lat: was.lat, lng: was.lng }, was.sub, true) });
+    const undo = !back && was.lat !== null && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => drop(t, { lat: was.lat, lng: was.lng }, was.sub, true) });
     if (undo) setTimeout(() => undo.remove(), 10000);
     show(t, undo);
     say('Saving');

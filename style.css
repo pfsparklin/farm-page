@@ -150,7 +150,7 @@ label { font: 700 1.05rem/1.2 var(--head); padding: .4rem .25rem 0; }
 #views details button { padding-left: 2rem; }
 #views button[aria-pressed=true] { font-weight: 700; }
 #views button[aria-pressed=true]::after { content: "✓"; margin-left: auto; }
-.full #views { position: absolute; z-index: 1002; right: 10px; top: calc(60px + env(safe-area-inset-top)); min-width: 13rem; max-width: calc(100vw - 20px); max-height: calc(100dvh - 80px); overflow-y: auto; background: var(--box); color: var(--ink); border-radius: .4rem; box-shadow: 0 2px 10px #0008; }
+.full #views { position: absolute; z-index: 1002; right: 10px; top: calc(60px + env(safe-area-inset-top)); min-width: min(13rem, 100vw - 20px); max-width: calc(100vw - 20px); max-height: calc(100dvh - 80px); overflow-y: auto; background: var(--box); color: var(--ink); border-radius: .4rem; box-shadow: 0 2px 10px #0008; }
 #floors:not(:empty) { border-bottom: 1px solid var(--rule); }
 #filters i { width: 1.5em; height: 1.5em; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--dot); color: var(--sign); }
 #filters i:empty { background: radial-gradient(circle, var(--dot) 0 .42em, transparent .44em); }
@@ -360,3 +360,13 @@ body:not(.full) #home { display: none; }
 #map .pin b.guess, #map .pin b.guess:not(:empty) { --own: color-mix(in srgb, var(--dot) 80%, #000); width: 26px; height: 26px; background: #ffffffe6; color: var(--own); border: 2px dashed var(--own); box-shadow: none; }
 #map .pin.on b.guess, #map .pin.on b.guess:not(:empty) { width: 32px; height: 32px; }
 @media (prefers-color-scheme: dark) { #map .pin b.guess, #map .pin b.guess:not(:empty) { --own: color-mix(in srgb, var(--dot) 55%, #fff); background: #141b18e6; } }
+/* For the Fancy look (fancy.css). Basic shows none of it. */
+.sg, #tabs { display: none; }
+#lookBy { display: flex; align-items: center; padding: .25rem 1rem; }
+#lookBy span { flex: 1 1 auto; padding: 0 .6rem 0 1rem; }
+#views #lookBy button { flex: 0 1 auto; width: auto; min-height: 40px; padding: .15rem .7rem; border: 1.5px solid var(--line); justify-content: center; }
+#views #lookBy button:first-of-type { border-radius: .4rem 0 0 .4rem; border-right: 0; }
+#views #lookBy button:last-of-type { border-radius: 0 .4rem .4rem 0; }
+#views #lookBy button[aria-pressed=true] { background: var(--go); color: var(--goInk); }
+#views #lookBy button::after { content: none; }
+@media (max-width: 340px) { #lookBy { padding: .25rem .5rem; } #lookBy span { padding: 0 .3rem 0 .6rem; } #views #lookBy button { padding: .15rem .4rem; } }
