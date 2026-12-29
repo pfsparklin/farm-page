@@ -26,7 +26,7 @@ const FarmMap = (() => {
   };
   const NIGHT = {
     Property: { color: '#6b7a68', weight: 1.5, dashArray: '7 6', fill: false },
-    Field: { color: '#3a4433', weight: 1, fillColor: '#22281d', fillOpacity: 1 },
+    Field: { color: '#4c553d', weight: 1, fillColor: '#2d3324', fillOpacity: 1 },
     Paddock: { color: '#4a6650', weight: 1, fillColor: '#26392a', fillOpacity: 1 },
     Garden: { color: '#64885f', weight: 1, fillColor: '#355238', fillOpacity: 1 },
     Trail: { color: '#5d8a6b', weight: 2 },
