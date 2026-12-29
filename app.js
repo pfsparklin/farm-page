@@ -23,11 +23,12 @@ const REPORTS = {
   outlet: { group: 'Record', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
   breaker: { group: 'Record', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
   shutoff: { group: 'Record', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
+  item: { group: 'Record', name: 'Item for the inventory', kind: 'Item', needs: 'stock', hint: 'What is it?', steps: ['The whole thing', 'Label with the numbers'] },
   note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', steps: [] },
 };
 const PINNED = ['Problem', 'Outlet', 'Breaker panel', 'Water shutoff', 'First aid kit', 'Defibrillator'];   // these get a pin by themselves
-const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', 'First aid kit': 'firstaid', Defibrillator: 'aed', Extinguisher: 'extinguisher' };
-const LEAD = /^(Outlet|Breaker panel|Water shutoff|First aid kit|Defibrillator|Extinguisher): /;   // how the log says what kind it is
+const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', 'First aid kit': 'firstaid', Defibrillator: 'aed', Item: 'item', Extinguisher: 'extinguisher' };
+const LEAD = /^(Outlet|Breaker panel|Water shutoff|First aid kit|Defibrillator|Item|Extinguisher): /;   // how the log says what kind it is
 const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === group && (!REPORTS[k].needs || can.includes(REPORTS[k].needs)));
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
@@ -279,7 +280,7 @@ function fillPlace() {
 function guessPlace() {
   const here = freshSpot();
   if (!here || here.acc > GOOD_FIX) return null;
-  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel', 'First aid kit', 'Defibrillator'].includes(draft.kind) && FarmMap.under(here);
+  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel', 'First aid kit', 'Defibrillator', 'Item'].includes(draft.kind) && FarmMap.under(here);
   if (field) return field;
   const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
   const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
@@ -413,7 +414,7 @@ let left = false;                        // the step back in the phone's history
 /** The small map: the pin sits where it will be saved. Moving it fills in the place and the room too. */
 async function showSpot() {
   const open = draft, box = $('spotBox');
-  if (!can.includes('spot')) { box.hidden = true; return; }
+  if (!can.includes('spot') || draft.kind === 'Item') { box.hidden = true; return; }   // an item is carried around: a room, no pin
   box.hidden = false;
   const about = { id: draft.id, place: draft.place, room: draft.rooms[0] || '', byHand: !draft.auto.includes('place') && !draft.pinned };
   const there = await FarmMap.pinMap(about, () => draft?.place && pinSpot(draft.rooms[0]), async got => {
@@ -551,11 +552,12 @@ async function keep(fixed) {
     await waiting(shrinking);
     if (!draft) return;
     if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
+    if (draft.kind === 'Item' && !draft.note.trim()) return say('Write what it is.');
     if (!draft.photos.length && !(can.includes('report') && draft.note.trim() && worth())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
     if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
     const words = written(), here = !draft.edit && freshSpot(), ok = here && here.acc <= GOOD_FIX;
     // Something to fix, an outlet or a shutoff gets a pin even when nobody tapped the map: in its room, or where the phone is.
-    const pin = fixed ? null : draft.tap || (PINNED.includes(draft.kind) && can.includes('spot') ? pinSpot(words.room) : null);
+    const pin = fixed || draft.kind === 'Item' ? null : draft.tap || (PINNED.includes(draft.kind) && can.includes('spot') ? pinSpot(words.room) : null);
     const at = pin || (fixed && draft.tap) || (ok ? here : { lat: null, lng: null });
     const old = draft.edit && { id: draft.edit, fields: changed() };
     if (old) {
@@ -847,12 +849,17 @@ const SAYS = {
   },
   Where: (a, b) => `Place changed from ${a} to ${b}`,
   Kind: (a, b) => `Kind changed from ${a} to ${b}`,
+  Name: (a, b) => `Name changed to ${b}`,
+  Spot: (a, b) => b ? `Spot changed to ${b.replace(/^\d+\.\s*/, '')}` : 'Spot removed',
+  Condition: (a, b) => b ? `Condition changed to ${b.toLowerCase()}` : 'Condition removed',
+  'How many': (a, b) => `How many changed to ${b || 'not given'}`,
+  'Model and serial': (a, b) => b ? `Model and serial changed to ${b}` : 'Model and serial removed',
   'How urgent': (a, b) => `Urgency changed from ${a} to ${b}`,
 };
 /** Everything that happened to a report, newest first. It is kept the other way round. */
 function stepsOf(e) {
   const h = Places.history(e.id), was = h.length ? h : (e.changes || []).map(c => [local(c.at), '', c.what, c.before, c.after]);
-  const steps = [...(was.some(x => x[2] === 'Reported') ? [] : [[e.on, '', 'Reported', '', e.fixed ? 'fixed' : '']]), ...was];
+  const steps = [...(e.item || was.some(x => x[2] === 'Reported') ? [] : [[e.on, '', 'Reported', '', e.fixed ? 'fixed' : '']]), ...was];
   const last = steps.filter(x => x[2] === 'Status').at(-1)?.[4] || (steps.some(x => x[2] === 'Reported' && x[4] === 'fixed') ? 'Done' : 'Not started');
   return [...steps.map(([when, who, what, a, b]) => el('li', {}, el('b', { textContent: [whenOf(when), who].filter(Boolean).join(', ') }), (SAYS[what] || (() => what))(a, b))),
     ...(e.edits?.length ? [el('li', { textContent: 'Your last change is not sent yet' })] : []),
@@ -1093,7 +1100,7 @@ async function show(now) {
   if (at('list')) Places.list(); else $('listBox').replaceChildren();   // next time everything is folded
   if (at('place')) Places.page(view, entries);
   $('itemsBox').hidden = !at('items');
-  if (at('items')) Items.page(); else if (view.name !== 'items') Items.leave();
+  if (at('items')) Items.page(entries); else if (view.name !== 'items') Items.leave();
   await saying();
 }
 

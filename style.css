@@ -261,6 +261,13 @@ body:not(.full) #home { display: none; }
 .update .choices button { padding: .3rem .4rem; }
 .acts { display: flex; gap: .5rem; }
 .acts button { flex: 1; font-size: 1rem; min-height: 44px; }
+.acts.wrap { flex-wrap: wrap; }
+.acts.wrap button { flex: 1 1 auto; }
+.update label { display: grid; gap: .2rem; color: var(--soft); font-size: .85rem; }
+.update label > * { color: var(--ink); font-size: 1rem; }
+.update p:empty { display: none; }
+.refused { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; }
+#items > button { width: 100%; margin-top: .75rem; }
 .snapping main { height: 100dvh; padding-bottom: .5rem; grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .snapping #card { display: flex; flex-direction: column; padding-bottom: .5rem; }
 /* Where holds the room too: one line. */

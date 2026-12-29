@@ -3,22 +3,24 @@
 const Places = (() => {
   const SHOWN = 6;             // open jobs shown before "Show all"
   const GROUPS = [['Buildings', ['Building']], ['Whole areas', ['Area']], ['Paddocks and fields', ['Paddock', 'Field', 'Garden', 'Arena']], ['Roads, water and the rest', null]];
-  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, drawn = '';
+  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, again = false, drawn = '';
 
   const load = async () => { work = await Store.get('work') || work; };
   /** Gets the newest jobs and log. What the phone already has stays on screen meanwhile. */
   function refresh(now) {
+    if (now && asking) { again = true; return asking; }     // what is on its way may be older than what they just did
     if (!can.includes('work') || (!now && Date.now() - got < 30000)) return asking;
     const from = Date.now();
     return asking ||= Server.call('work').then(async out => {
       delete out.ok;
       if (marking) return;                                  // it may not know yet what was just marked
+      for (const u of await Store.get('updates') || []) if (u.action === 'item' && !u.why) out.items = moved(out.items, u);
       work = { ...out, since: from };
       got = Date.now();
       await Store.set('work', work);
       if (!draft) await show();
       Photos.getReady([...work.log.filter(l => !l.by).slice(-25).map(l => l.id).reverse(), ...work.jobs.filter(isOpen).map(j => (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1]).filter(Boolean), ...work.things.map(t => t.entry).filter(Boolean)]).catch(() => {});
-    }).catch(() => {}).finally(() => { asking = null; });
+    }).catch(() => {}).finally(() => { asking = null; if (again) { again = false; refresh(true); } });
   }
 
   const place = id => places.find(p => p.id === id);
@@ -77,6 +79,15 @@ const Places = (() => {
     drawn = '';
     await Store.set('work', work);
   }
+  /** An item that was moved or changed on this phone shows so at once, also before the sheet has it. */
+  const moved = (items, u) => (items || []).map(i => i.id === u.id ? { ...i, ...u.now } : i);
+  async function applyItem(u) {
+    work.items = moved(work.items, u);
+    drawn = '';
+    await Store.set('work', work);
+  }
+  /** The spots of a room that has them, such as the shelves of the garage. */
+  const zones = (area, sub) => (work.zones || []).filter(z => z[0] === area && z[1] === sub).map(z => z[2]);
   const jobFor = entry => work.jobs.findLast(j => j.notes.includes('Farm Log ' + entry));
   /** The open job of a report, for its pin on the map. */
   const jobOf = entry => work.jobs.find(j => isOpen(j) && j.notes.includes('Farm Log ' + entry));
@@ -210,7 +221,7 @@ const Places = (() => {
       ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
-      ...(owned.length ? [fold('items', 'Inventory', ...Items.rows(owned, room))] : []),
+      ...(owned.length || Items.news().length ? [fold('items', 'Inventory', ...Items.news(), ...Items.rows(owned, room), ...Items.adder({ place: id, rooms: room ? [room] : [] }))] : []),
       ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [k, t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
@@ -222,5 +233,5 @@ const Places = (() => {
   /** The place a job of the Task Tracker belongs to. */
   const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
+  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

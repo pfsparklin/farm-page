@@ -144,10 +144,10 @@ const Sender = {
       await Store.set('said', (await Store.get('said')).filter(x => x.id !== f.id));
       changed();
     }
-    for (const u of await Store.get('updates') || []) {      // how a job is coming along
+    for (const u of await Store.get('updates') || []) {      // how a job is coming along, or an item that moved
       if (u.why) continue;                                   // refused before: it is kept on the report, with the reason
       let why = '';
-      try { await Server.call('update', u); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; why = err.message; }
+      try { await Server.call(u.action || 'update', u); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; why = err.message; }
       const now = await Store.get('updates') || [];
       await Store.set('updates', why ? now.map(x => x.edit === u.edit ? { ...x, why } : x) : now.filter(x => x.edit !== u.edit));
       changed();
