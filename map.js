@@ -3,7 +3,7 @@ const FarmMap = (() => {
   const box = $('mapBox'), asleep = () => box.hidden || box.inert;   // under a card it stays as it is
   let map, set, me, far, things = [], open = null, held = null, saving = 0, got = 0;   // held: a pin under a finger
   let shapes = [], drawn, photo, roads = [], satellite = false, menu;   // the drawn map, the pictures, and the button that opens the views
-  let floors = {}, kinds = [], home, peeked = null, tapped = null;     // the floor shown in each building, the kinds switched on, the opening view, what was tapped, and the mark on that spot
+  let floors = {}, kinds = [], attention = true, home, peeked = null, tapped = null;     // the floor shown in each building, the kinds switched on, whether what needs somebody shows, the opening view, what was tapped, and the mark on that spot
   const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const DROP = '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z"/><circle cx="15" cy="14" r="5"/></svg>';
   const NEED = '#e0a92e';                                  // the one color for what waits for somebody
@@ -307,7 +307,7 @@ const FarmMap = (() => {
   };
   const wrong = t => t.status && t.status !== 'OK';
 
-  /** An open job, or an extinguisher that is missing or needs service. Only these show by themselves. */
+  /** An open job, or an extinguisher that is missing or needs service. These show by themselves, unless "Needs attention" is switched off. */
   const needs = t => t.type === 'Problem' ? !Places.finished(t.entry) : t.type === 'Extinguisher' && !!wrong(t);
   const missing = t => /missing/i.test(t.status || '');
   const homeOf = t => places.find(p => p.id === t.place) || places.find(p => p.area === t.area && p.lat !== null);
@@ -433,7 +433,7 @@ const FarmMap = (() => {
     const groups = [], taken = [], up = near(), quiet = map.getZoom() < far + .35, on = t => kinds.includes(t.type), mixed = kinds.length > 1;
     for (const t of things) {
       const w = where(t);
-      if (t !== open && (!(on(t) || (needs(t) && !quiet)) || (up && w.room && w.room.floor !== floorNow(w.room.place)))) continue;
+      if (t !== open && (!(on(t) || (attention && needs(t) && !quiet)) || (up && w.room && w.room.floor !== floorNow(w.room.place)))) continue;
       const at = held?.t === t ? held.at : w.at, afar = !up && !w.outside && homeOf(t), home = afar && on(t) && !mixed && afar;
       if (t === open) groups.push({ at, q: point(at), list: [t], alone: true });
       if (!home && (t === open || (afar && !needs(t)))) continue;
@@ -648,21 +648,32 @@ const FarmMap = (() => {
   }
 
   const called = t => /^FE-/.test(t.id) ? t.id : t.type;
-  /** One switch for each kind of thing. All off when the app opens: then only what needs somebody shows. */
+  /** One switch for each kind of thing. When the app opens only "Needs attention" is on. */
   let filtersShown = '';
   function drawFilters() {
-    const all = Object.keys(DOTS).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds]);
+    const all = Object.keys(DOTS).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention]);
     if (key === filtersShown) return;
     filtersShown = key;
-    $('filters').replaceChildren(...all.map(k => {
-      const b = el('button', { type: 'button', ariaPressed: String(kinds.includes(k)), onclick: () => {
-        kinds = kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k];
-        if (open?.type === k) show(null); else draw();
-      } }, el('i'), MANY[k] || k);
-      b.firstChild.style.background = DOTS[k];
+    const button = (name, color, pressed, flip) => {
+      const b = el('button', { type: 'button', ariaPressed: String(pressed), onclick: () => {
+        flip();
+        if (open && !kinds.includes(open.type) && !(attention && needs(open))) show(null); else draw();
+      } }, el('i'), name);
+      b.firstChild.style.background = color;
       return b;
-    }));
+    };
+    $('filters').replaceChildren(button('Needs attention', NEED, attention, () => { attention = !attention; }),
+      ...all.map(k => button(MANY[k] || k, DOTS[k], kinds.includes(k), () => { kinds = kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k]; })));
   }
+
+  // A phone can keep the app open for days. After half an hour away, what needs somebody shows again.
+  let left = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { left = Date.now(); return; }
+    if (attention || Date.now() - left < 1800000) return;
+    attention = true;
+    if (map) draw();
+  });
 
   // ---------- the pin of a report ----------
   // A small map of its own, right in the report: slide it, zoom it, and hold the pin to move it. Where the pin lands fills in the place and the room.
