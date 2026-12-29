@@ -264,7 +264,7 @@ body:not(.full) #home { display: none; }
 .acts.wrap { flex-wrap: wrap; }
 .acts.wrap button { flex: 1 1 auto; }
 .update label { display: grid; gap: .2rem; color: var(--soft); font-size: .85rem; }
-.update label > * { color: var(--ink); font-size: 1rem; }
+.update label > * { color: var(--ink); font-size: 1rem; font-weight: 400; }
 .update p:empty { display: none; }
 .refused { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; }
 #items > button { width: 100%; margin-top: .75rem; }

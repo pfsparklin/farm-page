@@ -56,7 +56,7 @@ const Items = (() => {
       if (fields.includes('where')) {
         const to = { ...i, area: p.area, sub: now.room || p.sub };
         went = { at: view.place, says: `${short(i)} is now in ${where(to)}.` };
-        open = [...open, 'at ' + (placeOf(to)?.name || to.area)];   // the list opens where it went
+        open = [...open, 'at ' + (placeOf(to)?.name || to.area), roomKey(to)];   // the list opens where it went
         moved = view.name === 'items' && key(i);
       }
     }
@@ -97,19 +97,63 @@ const Items = (() => {
     return d;
   }
 
-  /** The items of one place or room, with a heading over each room and spot. */
-  function rows(list, room) {
-    const head = i => [!room && roomOf(i), spot(i)].filter(Boolean).join(': ');
+  /** The items of one room, with a heading over each spot. */
+  function shelf(list) {
     let last = '';
-    return [...list].sort((a, b) => inOrder(roomOf(a), roomOf(b)) || !a.zone - !b.zone || inOrder(a.zone, b.zone) || inOrder(short(a), short(b))).flatMap(i => {
-      const h = head(i) || (last && 'No spot given'), out = h === last ? [] : [el('h2', { textContent: h })];
+    return [...list].sort((a, b) => !a.zone - !b.zone || inOrder(a.zone, b.zone) || inOrder(short(a), short(b))).flatMap(i => {
+      const h = spot(i) || (last && 'No spot given'), out = h === last ? [] : [el('h2', { textContent: h })];
       last = h;
       return [...out, row(i)];
     });
   }
+  const roomKey = i => `room ${placeOf(i)?.name || i.area}|${roomOf(i)}`;
+  /** The items of one place: a closed line for each room that has some, then what has no room. On the page of a room they lie open. */
+  function rows(list, room) {
+    if (room) return shelf(list);
+    const names = [...new Set(list.map(roomOf))].filter(Boolean).sort(inOrder), loose = list.filter(i => !roomOf(i));
+    return [...names.map(name => {
+      const some = list.filter(i => roomOf(i) === name), d = el('details', { className: 'room' }, el('summary', { textContent: name }), el('div', {}, ...shelf(some)));
+      d.dataset.key = roomKey(some[0]);
+      return d;
+    }), ...(names.length && loose.length ? [el('h2', { textContent: 'No room given' })] : []), ...shelf(loose)];
+  }
 
-  /** Every word they typed has to be somewhere in what is known about it. */
-  const fits = words => i => { const all = [...Object.values(i), placeOf(i)?.name].join(' ').toLowerCase(); return words.every(w => all.includes(w)); };
+  // ---------- finding ----------
+  // Forgiving, because nobody types a name the way the sheet has it: spaces and dashes don't count ("fs90r" is "FS 90 R"), a typo is fine, and some things have other names.
+  const ALSO = [[/\b(weed|string) ?(eat|whack|wack)\w*/g, 'trimmer'], [/\blawn ?mower/g, 'mower'], [/\bjerry ?can/g, 'gas can'], [/\b(quad|four ?wheeler|4 ?wheeler)s?\b/g, 'atv'], [/\broto ?tiller/g, 'tiller'], [/\bpower ?washer/g, 'pressure washer'], [/\bbbq\b|\bbarbecue/g, 'grill']];
+  const SMALL = ['a', 'an', 'the', 'of', 'for', 'and', 'with', 'in', 'my'];
+  const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, ''), tight = t => t.replace(/[^a-z0-9]/g, '');
+  /** How many letters are wrong, up to 3. The word in the sheet may go on: they may still be typing. */
+  function wrong(a, b) {
+    let was = null, row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) {
+        next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (was && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], was[j - 2] + 1);   // two letters swapped
+      }
+      was = row; row = next;
+    }
+    return Math.min(3, ...row.slice(Math.max(1, a.length - 1)));
+  }
+  /** What there is to look through: the name counts most, then where it is and its numbers, then the note. */
+  const bookOf = i => [[i.name, 4], [`${i.model} ${i.type} ${where(i)} ${spot(i)} ${i.state}`, 2], [i.note, 1]].map(([t, worth]) => { const text = plain(t); return { text, words: text.split(/[^a-z0-9]+/).filter(Boolean), tight: tight(text), worth }; });
+  /** How well one word fits one item: at the start of a word, inside one, or with the spaces left out. 0: not at all. */
+  function hit(word, book) {
+    const w = tight(word), parts = w.match(/[a-z]+|\d+/g) || [];
+    return Math.max(0, ...book.map(({ text, words, tight, worth }) => worth * (words.some(x => x.startsWith(w)) ? 1 : text.includes(word) ? .8 : (w.length > 3 || /\d/.test(w) && w.length > 2) && tight.includes(w) ? .9 : parts.length > 1 && parts.every(p => words.includes(p)) ? .7 : 0)));
+  }
+  const near = (word, book) => { const most = word.length > 6 ? 2 : 1; return word.length < 4 || /\d/.test(word) ? 0 : Math.max(0, ...book.map(({ words, worth }) => worth * .5 * Number(words.some(x => x[0] === word[0] && wrong(word, x) <= most || x.length > 3 && wrong(word, x) <= 1)))); };
+  /** The items for what was typed, best first. When nothing has all the words, those with the most of them. */
+  function search(list, typed) {
+    let text = plain(typed);
+    for (const [from, to] of ALSO) text = text.replace(from, to);
+    const said = text.split(/[\s,/]+/).filter(tight), few = said.filter(w => !SMALL.includes(w)), words = few.length ? few : said;
+    const books = list.map(bookOf), scores = words.map(w => { const all = books.map(b => hit(w, b)); return all.some(Boolean) ? all : books.map(b => near(w, b)); });   // a typo only when the word is nowhere as they typed it
+    const found = list.map((i, n) => ({ i, has: scores.filter(s => s[n]).length, points: scores.reduce((sum, s) => sum + s[n], 0) })).filter(f => f.has);
+    const most = Math.max(0, ...found.map(f => f.has));
+    return { all: most === words.length, items: found.filter(f => f.has === most).sort((a, b) => b.points - a.points || inOrder(short(a.i), short(b.i))).map(f => f.i) };
+  }
 
   $('stateBy').append(...Object.keys(STATES).map(k => button(STATES[k], () => hold($('stateBy').parentElement, () => { only = k; page(); }))));
   $('find').oninput = () => page();
@@ -120,14 +164,14 @@ const Items = (() => {
   function page(entries = last) {
     last = entries;
     Places.refresh();
-    const typed = $('find').value.trim().toLowerCase(), all = Places.items(), waits = entries.filter(e => e.kind === 'Item' && !e.logged && e.state !== 'saved'), now = JSON.stringify([all, typed, only, can, places.length, waits.map(e => e.id), have?.updates, all.map(i => Places.history(i.id).length)]);
+    const typed = tight(plain($('find').value)) && $('find').value.trim().toLowerCase(), all = Places.items(), waits = entries.filter(e => e.kind === 'Item' && !e.logged && e.state !== 'saved'), now = JSON.stringify([all, typed, only, can, places.length, waits.map(e => e.id), have?.updates, all.map(i => Places.history(i.id).length)]);
     [...$('stateBy').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(STATES)[i] === only); });
     if (now === drawn || $('items').contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;   // nothing moves under a finger
     drawn = now;
-    const list = all.filter(i => only === 'all' || broken(i)).filter(fits(typed.split(/\s+/).filter(Boolean)));
+    const some = all.filter(i => only === 'all' || broken(i)), got = typed ? search(some, typed) : null, list = got ? got.items : some;
     const top = [...refused(id => !all.some(i => i.id === id)), ...waits.map(e => el('p', { textContent: `${e.note.split('\n')[0]} (not sent yet, kept on this phone)` }))], end = all.length ? adder() : [];
     if (!list.length) return $('items').replaceChildren(...top, el('p', { textContent: !all.length ? navigator.onLine ? 'Getting the list.' : 'Getting the list needs signal the first time.' : typed ? 'Nothing found.' : 'Nothing needs repair.' }), ...end);
-    if (typed || only !== 'all') $('items').replaceChildren(...top, ...list.sort((a, b) => inOrder(short(a), short(b))).map(i => row(i, true)), ...end);
+    if (typed || only !== 'all') $('items').replaceChildren(...top, ...(got && !got.all ? [el('p', { textContent: 'Nothing has all of that. Closest:' })] : []), ...(got ? list : list.sort((a, b) => inOrder(short(a), short(b)))).map(i => row(i, true)), ...end);
     else {
       const spots = new Map();
       for (const i of list) { const name = placeOf(i)?.name || i.area || 'No place given'; spots.set(name, [...spots.get(name) || [], i]); }
@@ -147,5 +191,5 @@ const Items = (() => {
     $('find').value = '';
     $('items').replaceChildren();
   }
-  return { page, rows, news, adder, leave };
+  return { page, search, rows, news, adder, leave };
 })();
