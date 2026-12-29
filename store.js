@@ -23,7 +23,8 @@ const Store = (() => {
   return {
     get: k => run('kv', 'readonly', s => s.get(k)),
     // What only this phone has is written all the way down before going on. The rest can be fetched again.
-    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'updates', 'gone', 'link'].includes(k) ? 'strict' : 'relaxed'),
+    set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'updates', 'gone', 'link', 'binned'].includes(k) ? 'strict' : 'relaxed'),
+    keys: from => run('kv', 'readonly', s => s.getAllKeys(IDBKeyRange.bound(from, from + '\uffff'))),
     del: k => run('kv', 'readwrite', s => s.delete(k)),
     entries: () => run('entries', 'readonly', s => s.getAll()),
     entry: id => run('entries', 'readonly', s => s.get(id)),
@@ -42,6 +43,18 @@ const Store = (() => {
     delEntry: id => run('entries', 'readwrite', s => s.delete(id)),
   };
 })();
+
+// Small copies of photos, kept on the phone so they show at once and without signal. The newest 200 or so stay.
+const Pics = {
+  get: async id => (await Store.get('pic:' + id))?.blob,
+  async keep(id, blob) {
+    await Store.set('pic:' + id, { blob, at: Date.now() });
+    const all = await Store.keys('pic:');
+    if (all.length < 240) return;
+    const list = await Promise.all(all.map(async k => [k, (await Store.get(k))?.at || 0]));
+    for (const [k] of list.sort((a, b) => a[1] - b[1]).slice(0, all.length - 200)) await Store.del(k);
+  },
+};
 
 const Server = {
   async call(action, data = {}, wait = 90000) {
@@ -67,6 +80,12 @@ const toBase64 = async blob => {
   let s = '';
   for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
   return btoa(s);
+};
+
+const fromBase64 = text => {
+  const s = atob(text), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return new Blob([b], { type: 'image/jpeg' });
 };
 
 const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed, at: e.at });
@@ -103,8 +122,9 @@ const Sender = {
           }
           const p = e.photos[i];
           const out = await Server.call('save', { ...body(e),
-            photo: { n: i + 1, taken: p.taken, later: !!p.later, data: await toBase64(p.blob) },
+            photo: { n: i + 1, taken: p.taken, later: !!p.later, data: await toBase64(p.blob), ...(p.small && { small: await toBase64(p.small) }) },
           });
+          if (p.small && !e.secret) await Pics.keep(`${id}-${i + 1}`, p.small).catch(() => {});
           if (!await Store.change(id, now => { now.photos[i].url = out.url; if (out.thing) now.thing = out.thing; return now; })) {   // deleted while it was on its way
             await Store.set('gone', [...(await Store.get('gone') || []), id]);
             break;

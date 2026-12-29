@@ -1,0 +1,83 @@
+// Finds a spot for the name of every room on a floor, all at once and none over another. A name that fits goes in its room.
+// The others go beside it, on open ground or in a big room, with a thin line to the room they belong to.
+// rooms: [{ parts: [corners as [x, y] in pixels], lines: [[words, half width, half height]] }], the shapes a name can take, best first.
+// "avoid": boxes, such as pins, that a name had better not lie under.
+// Gives for each: { x, y, text, w, h, to } where "to" is the spot in the room that the line leads to, or null.
+const layNames = (() => {
+  const inside = (x, y, at) => { let odd = false; for (let i = 0, j = at.length - 1; i < at.length; j = i++) { const [a, b] = at[i], [c, d] = at[j]; if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) odd = !odd; } return odd; };
+  const area = at => Math.abs(at.reduce((n, [x, y], i) => { const [a, b] = at[(i + 1) % at.length]; return n + x * b - a * y; }, 0)) / 2;
+  const mid = at => [0, 1].map(i => at.reduce((n, p) => n + p[i], 0) / at.length);
+  const meets = (a, b) => Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h;
+  /** Whether the line from p to q runs through a box. */
+  const through = ([x, y], q, b) => {
+    let from = 0, to = 1;
+    for (const [s, d, lo, hi] of [[x, q.x - x, b.x - b.w, b.x + b.w], [y, q.y - y, b.y - b.h, b.y + b.h]]) {
+      if (Math.abs(d) < 1e-9) { if (s < lo || s > hi) return false; continue; }
+      const a = (lo - s) / d, c = (hi - s) / d;
+      from = Math.max(from, Math.min(a, c)); to = Math.min(to, Math.max(a, c));
+      if (from > to) return false;
+    }
+    return true;
+  };
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const cross = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  const HIT = 1e4;
+
+  return (rooms, avoid = []) => {
+    const all = rooms.map(r => { const big = [...r.parts].sort((a, b) => area(b) - area(a))[0]; return { ...r, big, c: mid(big), size: area(big) }; });
+    const ground = all.flatMap(r => r.parts.map(at => { const xs = at.map(p => p[0]), ys = at.map(p => p[1]); return { r, at, m: mid(at), size: area(at), l: Math.min(...xs), r2: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }; }));
+    const flat = all.flatMap(r => r.parts.flat()), box = [Math.min(...flat.map(p => p[0])), Math.min(...flat.map(p => p[1])), Math.max(...flat.map(p => p[0])), Math.max(...flat.map(p => p[1]))];
+    for (const r of all) {
+      r.tries = [];
+      const [a, b, , d] = r.big;
+      r.lines.forEach(([text, w, h], n) => {              // in the room: the middle first, then other spots in it
+        for (const u of [.5, .4, .6, .3, .7, .2, .8, .12, .88]) for (const v of [.5, .4, .6, .3, .7, .2, .8]) {
+          const x = a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v, y = a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v;
+          if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => inside(x + i * (w - 1), y + j * (h - 1), r.big))) r.tries.push({ x, y, w, h, text, to: null, cost: n * .5 + (Math.abs(u - .5) + Math.abs(v - .5)) * 6 });
+        }
+      });
+      const roomy = r.tries.length > 0;
+      if (!roomy || r.size < 60000) for (const [text, w, h] of r.lines) for (let far = 0; far < 170; far += far < 40 ? 8 : 16) for (let k = 0; k < 24; k += far < 24 ? 2 : 1) {   // beside it
+        const s = Math.sin(k * Math.PI / 12), c = Math.cos(k * Math.PI / 12), reach = Math.min(Math.abs(c) < .01 ? 1e9 : w / Math.abs(c), Math.abs(s) < .01 ? 1e9 : h / Math.abs(s)) + 9 + far;
+        const t = { x: r.c[0] + c * reach, y: r.c[1] + s * reach, w, h, text, to: r.c, cost: 14 + far * .22 };
+        for (const g of ground) {                          // what it would lie on
+          if (t.x + w < g.l || t.x - w > g.r2 || t.y + h < g.t || t.y - h > g.b) continue;
+          let on = 0;
+          for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (inside(t.x + i * .8 * w, t.y + j * .8 * h, g.at)) on++;
+          if (on) t.cost += (g.r === r ? .3 : g.size > w * h * 26 ? .5 : 3.2) * on;
+          if (g.r !== r && Math.abs(g.m[0] - t.x) < w && Math.abs(g.m[1] - t.y) < h) t.cost += 14;   // right on top of another room
+        }
+        t.cost += .5 * (Math.max(0, box[0] - 62 - (t.x - w)) + Math.max(0, t.x + w - box[2] - 62));   // near the building, so it is on a phone's screen
+        r.tries.push(t);
+      }
+      for (const t of r.tries) for (const b of avoid) if (t.x + t.w > b.l && t.x - t.w < b.r && t.y + t.h > b.t && t.y - t.h < b.b) t.cost += 5;   // rather not under a pin
+      r.tries.sort((a, b) => a.cost - b.cost);             // the cheapest first, so looking can stop early
+      r.at = r.tries[0];
+    }
+    const pair = (p, q) => {                               // what two names cost each other
+      let n = meets(p, q) ? HIT : 0;
+      if (p.to && through(p.to, p, q)) n += HIT / 4;
+      if (q.to && through(q.to, q, p)) n += HIT / 4;
+      if (p.to && q.to && cross(p.to, [p.x, p.y], q.to, [q.x, q.y])) n += 60;
+      return n;
+    };
+    const price = (r, t, most) => { let n = t.cost; for (const o of all) if (o !== r && o.at) { n += pair(t, o.at); if (n >= most) break; } return n; };
+    const improve = () => {
+      for (let round = 0, moved = true; moved && round < 8; round++) {
+        moved = false;
+        for (const r of all) { let now = price(r, r.at); for (const t of r.tries) { if (t.cost >= now - .01) break; const n = price(r, t, now); if (n < now - .01) { now = n; r.at = t; moved = true; } } }
+      }
+      return all.reduce((n, r) => n + r.at.cost + all.reduce((m, o) => m + (o === r ? 0 : pair(r.at, o.at) / 2), 0), 0);
+    };
+    let best = null;
+    for (const order of [(a, b) => a.size - b.size, (a, b) => b.size - a.size, (a, b) => a.c[0] - b.c[0], (a, b) => a.c[1] - b.c[1]]) {   // one by one from four sides, then each looks for something better
+      for (const r of all) r.at = null;
+      for (const r of [...all].sort(order)) { r.at = null; let least = Infinity; for (const t of r.tries) { if (t.cost >= least) break; const n = price(r, t, least); if (n < least) { least = n; r.at = t; } } }
+      const total = improve();
+      if (!best || total < best.total) best = { total, at: all.map(r => r.at) };
+      if (best.total < 200) break;
+    }
+    return Object.assign(best.at.map(({ x, y, w, h, text, to }) => ({ x, y, w, h, text, to })), { clash: best.total >= HIT / 4 });
+  };
+})();
+if (typeof module !== 'undefined') module.exports = layNames;

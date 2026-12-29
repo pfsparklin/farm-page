@@ -3,7 +3,7 @@
 const Places = (() => {
   const SHOWN = 3;             // open jobs shown before "Show all"
   const GROUPS = [['Buildings', ['Building']], ['Whole areas', ['Area']], ['Paddocks and fields', ['Paddock', 'Field', 'Garden', 'Arena']], ['Roads, water and the rest', null]];
-  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, since = 0, asking = null, drawn = '';
+  let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, drawn = '';
 
   const load = async () => { work = await Store.get('work') || work; };
   /** Gets the newest jobs and log. What the phone already has stays on screen meanwhile. */
@@ -13,11 +13,11 @@ const Places = (() => {
     return asking ||= Server.call('work').then(async out => {
       delete out.ok;
       if (marking) return;                                  // it may not know yet what was just marked
-      work = out;
+      work = { ...out, since: from };
       got = Date.now();
-      since = from;
       await Store.set('work', work);
       if (!draft) await show();
+      Photos.getReady([...work.log.filter(l => !l.by).slice(-25).map(l => l.id).reverse(), ...work.jobs.filter(isOpen).map(j => (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1]).filter(Boolean), ...work.things.map(t => t.entry).filter(Boolean)]).catch(() => {});
     }).catch(() => {}).finally(() => { asking = null; });
   }
 
@@ -35,26 +35,23 @@ const Places = (() => {
     $('listBox').replaceChildren(...GROUPS.flatMap(([title, types]) => {
       const some = [...left].filter(p => !types || types.includes(p.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       some.forEach(p => left.delete(p));
-      return some.length ? [(kids => title === 'Buildings' ? kids : fold('g' + title, title, kids))(el('div', { className: 'words' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => go({ name: 'place', place: p.id }) }))))] : [];
+      return some.length ? [(kids => title === 'Buildings' ? kids : fold('g' + title, title, kids))(el('div', { className: 'words' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => visit(p) }))))] : [];
     }));
   }
+
+  /** Goes to a place on the map. One that is no spot, such as all paddocks, opens its page. */
+  const visit = p => p.type === 'Area' || p.lat === null || !can.includes('map') ? go({ name: 'place', place: p.id }) : toMap(async () => { if (!await FarmMap.visit(p.id)) go({ name: 'place', place: p.id }); });
 
   const fold = (key, title, ...kids) => { const d = el('details', {}, el('summary', { textContent: title }), el('div', {}, ...kids)); d.dataset.key = key; return d; };
   const line = t => t ? [el('p', { textContent: t })] : [];
 
-  function photosButton(entry) {
-    const into = el('div');
-    return [el('button', { type: 'button', textContent: 'Show photos', onclick: async e => {
-      const button = e.target;
-      button.disabled = true;
-      try {
-        const { photos } = await Server.call('photos', { entry });
-        if (!photos.length) into.replaceChildren(el('p', { textContent: 'No photos.' }));
-        for (const [i, id] of photos.entries()) into.append(el('img', { src: URL.createObjectURL(FarmMap.bytes((await Server.call('photo', { id })).data)), alt: `Photo ${i + 1}` }));
-        button.remove();
-      } catch (err) { button.disabled = false; into.replaceChildren(el('p', { textContent: err.stop ? err.message : 'No answer. Photos need signal.' })); }
-    } }), into];
-  }
+  /** The numbers of a report's photos, as far as the phone knows them. */
+  const pics = entry => work.pics?.all[entry];
+  const secret = entry => !!work.pics?.secret.includes(entry);
+  /** Nothing to show for a report that is known to have none. */
+  const bare = entry => !!work.pics && !pics(entry) && work.log.some(l => l.id === entry && !l.pic);
+  const photosButton = entry => bare(entry) ? [] : Photos.button(entry);
+  const photosOf = entry => bare(entry) ? [] : [Photos.strip(entry, '')];
 
   /** The breakers of a panel, in the order the sheet has them. */
   function breakers(entry) {
@@ -137,6 +134,37 @@ const Places = (() => {
       }))];
   }
 
+  // ---------- adding and renaming rooms, for the people the server names for it ----------
+  const half = {};                                         // a name that is being typed stays when the page is drawn again
+  function naming(key, title, value, floors, does) {
+    const says = el('p', { role: 'status' }), at = half[key] ||= { name: value, floor: floors[0] || '' };
+    const input = el('input', { value: at.name, maxLength: 40, ariaLabel: 'Name of the room', autocomplete: 'off', oninput: () => { at.name = input.value; says.textContent = ''; } });
+    const pick = floors.length > 1 ? [el('select', { ariaLabel: 'Floor', onchange: e => { at.floor = e.target.value; } }, ...floors.map(f => el('option', { value: f, textContent: f, selected: f === at.floor })))] : [];
+    const save = el('button', { type: 'button', textContent: 'Save', onclick: async () => {
+      const name = input.value.replace(/\s+/g, ' ').trim();
+      if (!name) return input.focus();
+      if (name === value) { delete half[key]; drawn = ''; return show(); }
+      save.disabled = true;
+      save.textContent = 'Saving';
+      try {
+        const { rooms } = await waiting(Server.call(does.action, { ...does.about, name, floor: at.floor, edit: at.edit ||= hex(4) }));   // the same number when it is tried again
+        delete half[key];
+        work = { ...work, rooms };
+        await Store.set('work', work);
+        drawn = '';
+        input.blur();
+        does.then?.(name);
+        await show();
+        got = 0; refresh(true);
+      } catch (err) { says.textContent = err.stop ? err.message : 'No answer. This needs signal.'; if (err.stop) delete at.edit; save.disabled = false; save.textContent = 'Save'; }
+    } });
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
+    return fold(key, title, input, ...pick, save, says);
+  }
+  const addRoom = p => can.includes('rooms') && p.type !== 'Area' ? [naming('add ' + p.id, p.type === 'Building' ? 'Add a room' : 'Add a part', '', [...new Set(work.rooms.filter(r => r.place === p.id && r.box).map(r => r.floor))], { action: 'addRoom', about: { place: p.id } })] : [];
+  const renameRoom = (p, room) => can.includes('rooms') && !/^(Exterior|Front Yard|Back Yard)$/.test(room) && roomsOf(p.id).includes(room) ? [naming('name ' + p.id + room, 'Rename', room, [], { action: 'renameRoom', about: { place: p.id, room },
+    then: name => { if (view.name === 'place' && view.place === p.id && view.room === room) { view.room = name; window.history.replaceState(view, ''); } } })] : [];
+
   function page({ place: id, room }, entries) {
     refresh();
     const p = place(id), box = $('placeBox');
@@ -144,7 +172,7 @@ const Places = (() => {
     const local = entries.filter(e => e.place === id && (!room || e.room === room) && e.state !== 'saved');
     // Leave the page alone when nothing changed, so nothing moves under a finger.
     const now = JSON.stringify([id, room, work, local.map(e => [e.id, e.state])]);
-    if (now === drawn && box.childElementCount || box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+    if (now === drawn && box.childElementCount || box.contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
     const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
     drawn = now;
     box.dataset.at = id + '/' + (room || '');
@@ -163,16 +191,20 @@ const Places = (() => {
       ...(open.length ? [] : line('Nothing open here')),
       ...open.slice(0, SHOWN).map(j => { const d = job(j, room); d.className = 'todo'; return d; }),
       ...(open.length > SHOWN ? [fold('more', 'Show all open', ...open.slice(SHOWN).map(j => job(j, room)))] : []),
-      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]))] : []),
+      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
       ...(done.length ? [fold('done', 'Finished', ...done.map(j => job(j, room)))] : []),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
+      ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [k, t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
-      ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []));
+      ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []),
+      ...(room ? renameRoom(p, room) : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
   }
 
+  /** The place a job of the Task Tracker belongs to. */
+  const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, jobOf, jobFor, mark, apply, history, breakers, photosButton, log: () => work.log, since: () => since, thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
+  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
 })();

@@ -3,12 +3,18 @@ const FarmMap = (() => {
   const box = $('mapBox'), asleep = () => box.hidden || box.inert;   // under a card it stays as it is
   let map, set, me, far, things = [], open = null, held = null, saving = 0, got = 0;   // held: a pin under a finger
   let shapes = [], drawn, photo, roads = [], satellite = false, menu;   // the drawn map, the pictures, and the button that opens the views
-  let floors = {}, kinds = [], attention = true, home, peeked = null, tapped = null;     // the floor shown in each building, the kinds switched on, whether what needs somebody shows, the opening view, what was tapped, and the mark on that spot
-  const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Breaker panel': '#ad1457', 'Water shutoff': '#00838f', 'Work done': '#2e7d32', Photo: '#1f5f99' };
+  let floors = {}, kinds = [], attention = true, home, peeked = null, tapped = null, marked = null;     // the floor shown in each building, the kinds switched on, whether what needs somebody shows, the opening view, what was tapped, and the mark on that spot
+  const DOTS = { Extinguisher: '#c62828', Problem: '#b35c00', Outlet: '#6a3fb5', 'Breaker panel': '#ad1457', 'Water shutoff': '#00838f', 'First aid kit': '#1d7f45', Defibrillator: '#1d7f45', 'Work done': '#2e7d32', Photo: '#1f5f99' };
   const DROP = '<svg viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z"/><circle cx="15" cy="14" r="5"/></svg>';
   const NEED = '#e0a92e';                                  // the one color for what waits for somebody
-  const MANY = { Extinguisher: 'Extinguishers', Problem: 'To fix', Outlet: 'Outlets', 'Breaker panel': 'Breaker panels', 'Water shutoff': 'Water shutoffs', Photo: 'Photos' };
+  const MANY = { Extinguisher: 'Extinguishers', Problem: 'To fix', Outlet: 'Outlets', 'Breaker panel': 'Breaker panels', 'Water shutoff': 'Water shutoffs', 'First aid kit': 'First aid kits', Defibrillator: 'Defibrillators', Photo: 'Photos' };
+  const SAFETY = ['Extinguisher', 'First aid kit', 'Defibrillator'];   // together in Map views, under one small heading
+  // The same green for both, as on the signs. The picture tells them apart: a white cross, and a heart with a bolt.
+  const SIGN = { 'First aid kit': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 3h6.6v5.7H21v6.6h-5.7V21H8.7v-5.7H3V8.7h5.7z"/></svg>',
+    Defibrillator: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>' };
   const DAY = {   // back to front. Buildings stand out, everything else stays pale.
+    Property: { color: '#98a086', weight: 1.5, dashArray: '7 6', fill: false },
+    Field: { color: '#cdd3b4', weight: 1, fillColor: '#ecebd3', fillOpacity: 1 },
     Paddock: { color: '#a3b892', weight: 1, fillColor: '#d8e5c9', fillOpacity: 1 },
     Garden: { color: '#8fae78', weight: 1, fillColor: '#c4dbb0', fillOpacity: 1 },
     Trail: { color: '#86b596', weight: 2 },
@@ -19,6 +25,8 @@ const FarmMap = (() => {
     Building: { color: '#6e130e', weight: 2, fillColor: '#b3261e', fillOpacity: 1 }
   };
   const NIGHT = {
+    Property: { color: '#6b7a68', weight: 1.5, dashArray: '7 6', fill: false },
+    Field: { color: '#3a4433', weight: 1, fillColor: '#22281d', fillOpacity: 1 },
     Paddock: { color: '#4a6650', weight: 1, fillColor: '#26392a', fillOpacity: 1 },
     Garden: { color: '#64885f', weight: 1, fillColor: '#355238', fillOpacity: 1 },
     Trail: { color: '#5d8a6b', weight: 2 },
@@ -42,13 +50,14 @@ const FarmMap = (() => {
     const [a, b, c] = set.x, [d, e, f] = set.y, X = x - c, Y = -y - f, k = a * e - b * d;
     return { lng: set.lng0 + (e * X - b * Y) / k / 1e4, lat: set.lat0 + (a * Y - d * X) / k / 1e4 };
   };
-  const bytes = b64 => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' });
 
   // The satellite pictures are kept on the phone after the first time, so they open without signal.
   const fetched = new Map();                               // what came in so far, in case the signal drops half way
-  async function newest(m) {
+  async function newest(m, tell = () => {}) {
+    let here = 0;
     const all = await Promise.all(m.pictures.map(async p => {
-      if (!fetched.has(p.id)) fetched.set(p.id, bytes((await Server.call('picture', { id: p.id })).data));
+      if (!fetched.has(p.id)) fetched.set(p.id, fromBase64((await Server.call('picture', { id: p.id })).data));
+      tell(++here / m.pictures.length);
       return { box: p.box, blob: fetched.get(p.id) };
     }));
     const kept = { ...m, pictures: all };
@@ -61,7 +70,7 @@ const FarmMap = (() => {
     const kept = await Store.get('map');
     if (kept) { if (!compared) { compared = true; renewed(kept).catch(() => { compared = false; }); } return kept.pictures; }
     say('Getting the satellite picture. This happens once.');
-    const m = (await newest((await Server.call('map')).map)).pictures;
+    const m = (await waiting((async () => newest((await Server.call('map')).map, progress))())).pictures;
     compared = true;
     say('');
     return m;
@@ -157,7 +166,11 @@ const FarmMap = (() => {
     await ready();
     set = await Store.get('mapSet') || await Store.get('map') || (await Server.call('map')).map;
     await Store.set('mapSet', { ...set, pictures: set.pictures.map(({ box }) => ({ box })) });
-    if (!shapes.length) shapes = await Store.get('shapes') || (await Server.call('things').catch(() => ({}))).shapes || [];
+    if (!shapes.length) shapes = await Store.get('shapes') || [];
+    if (!shapes.length) {                                  // kept from the first time on, so opening never waits for the farm's answer again
+      shapes = (await Server.call('things').catch(() => ({}))).shapes || [];
+      if (shapes.length) await Store.set('shapes', shapes);
+    }
   })().catch(err => { having = null; throw err; });
 
   async function start() {
@@ -181,6 +194,8 @@ const FarmMap = (() => {
     const finder = L.control({ position: 'topright' });
     finder.onAdd = () => {
       const b = el('button', { type: 'button', className: 'turn me', ariaLabel: 'Zoom on me', title: 'Zoom on me', onclick: zoomOnMe });
+      finderButton = b;
+      findable();
       b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle class="dot" cx="12" cy="12" r="2.6"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>';
       L.DomEvent.disableClickPropagation(b);
       return b;
@@ -217,7 +232,7 @@ const FarmMap = (() => {
       if (here) shape.on('click', e => {
         L.DomEvent.stopPropagation(e);
         if (s.kind === 'Building' && hasRooms(s.place)) enter(s.place);
-        else peek(s.place, '', e.latlng);
+        else peek(s.place, s.room || '', e.latlng);
       });
     }
     roomsDrawn = '';
@@ -249,7 +264,7 @@ const FarmMap = (() => {
     if (known.list === list && known.shapes === shapes) return known;
     const rooms = list.filter(r => r.real && frame(r.place)).map(r => ({ ...r, at: poly(r) }));
     const buildings = new Map();
-    for (const s of shapes.filter(s => s.kind === 'Building' && s.place)) buildings.set(s.place, [...(buildings.get(s.place) || []), s.at.map(c => toMap(...c))]);
+    for (const s of shapes.filter(s => s.kind === 'Building' && s.place && !s.room)) buildings.set(s.place, [...(buildings.get(s.place) || []), s.at.map(c => toMap(...c))]);
     return known = { list, shapes, rooms, buildings, homes: [...new Set(rooms.map(r => r.place))], spots: new WeakMap() };
   }
   const drawnRooms = () => facts().rooms;
@@ -265,8 +280,8 @@ const FarmMap = (() => {
 
   let roomsDrawn = '', roomNames = [];
   /** The rooms melt in while you zoom to a building, and out again. */
-  function drawRooms() {
-    const { rooms, buildings, homes } = facts(), key = JSON.stringify([homes.map(id => [id, floorNow(id)]), night.matches, rooms.length]);
+  function drawRooms(settling) {
+    const { rooms, buildings, homes } = facts(), key = JSON.stringify([homes.map(id => [id, floorNow(id)]), night.matches, rooms.length, big]);
     const zoom = map.getZoom(), pane = map.getPane('rooms');
     pane.style.opacity = Math.max(0, Math.min(1, (zoom - far - .8) / .6));
     pane.classList.toggle('asleep', !near());
@@ -274,6 +289,7 @@ const FarmMap = (() => {
       roomsDrawn = key;
       inside.clearLayers();
       roomNames = [];
+      plans = {};
       const wall = night.matches ? { color: '#c9d6cf', weight: 1.5, fillColor: '#1b2421', fillOpacity: 1 } : { color: '#14241f', weight: 1.5, fillColor: '#fff', fillOpacity: 1 };
       const rest = night.matches ? { color: '#7d8b84', weight: 2.5, fillColor: '#2f3a35', fillOpacity: 1 } : { color: '#8b8d86', weight: 2.5, fillColor: '#e2e0d8', fillOpacity: 1 };   // the parts nobody has drawn yet
       for (const id of homes.filter(id => floorNow(id) !== OUTSIDE)) {
@@ -281,25 +297,96 @@ const FarmMap = (() => {
         const tap = (shape, room) => shape.on('click', e => { L.DomEvent.stopPropagation(e); peek(id, room, e.latlng); }).addTo(inside);
         for (const at of buildings.get(id) || []) tap(L.polygon(at, { ...rest, smoothFactor: 0, renderer: indoors }));
         for (const r of mine) tap(L.polygon(r.at, { ...wall, smoothFactor: 0, renderer: indoors }), r.name);
-        for (const name of new Set(mine.map(r => r.name))) {   // the name goes in the biggest part
-          const r = mine.filter(r => r.name === name).sort((a, b) => size(b) - size(a))[0];
-          const m = new Label(middle(r.at), { interactive: false, icon: L.divIcon({ className: 'room off', iconSize: null, html: '<span></span>' }) }).addTo(inside);
-          roomNames.push({ name, r, m, metre: Math.hypot(r.at[1][0] - r.at[0][0], r.at[1][1] - r.at[0][1]) / r.real[2] });
-        }
+        for (const name of new Set(mine.map(r => r.name))) roomNames.push(roomName(id, name, mine.filter(r => r.name === name)));
       }
     }
-    for (const { name, r, m, metre } of roomNames) {           // each shows once it fits
-      const span = m.getElement().firstChild, room = Math.min(r.real[2], r.real[3]) * metre * 2 ** zoom * 1.2;
-      const lines = name.length * 6.2 * big < room ? [name] : name.split(' ');
-      const fits = near() && Math.max(...lines.map(l => l.length)) * 6.2 * big <= room && lines.length * 13 * big <= room;
-      if (fits && span.textContent !== lines.join('\n')) span.textContent = lines.join('\n');
-      m.getElement().classList.toggle('off', !fits);
+    for (const id of homes) nameRooms(id, roomNames.filter(n => n.id === id), zoom, settling);
+  }
+
+  // ---------- the names of the rooms ----------
+  // Two steps: first all rooms without names, then all names at once. One that doesn't fit in its room lies beside it, with a thin line.
+  // Where the names go is worked out when the map is at rest, in map spots, so they move along with the rooms.
+  let plans = {};                                          // for each building: the spots in use, and the ones for the zoom where the names begin
+  function roomName(id, name, parts) {
+    const m = new Label(middle(parts[0].at), { interactive: true, icon: L.divIcon({ className: 'room off', iconSize: null, html: '<span></span>' }) }).addTo(inside);
+    const n = { id, name, parts, m, line: L.polyline([[0, 0], [0, 0]], { weight: 1, opacity: 0, interactive: false, renderer: lines }).addTo(inside) };
+    const big = [...parts].sort((a, b) => size(b) - size(a))[0];
+    m.getElement().title = name;
+    m.on('click', e => { L.DomEvent.stopPropagation(e); peek(id, name, L.latLng(middle(big.at))); });   // the same as a tap in the room
+    return n;
+  }
+  /** The ways to write a name: on one line, or over two or three. */
+  function forms(name) {
+    const w = name.split(' '), all = [[name], ...(w.length === 2 ? [w] : w.length > 2 ? [[w[0], w.slice(1).join(' ')], [w.slice(0, -1).join(' '), w.at(-1)], w] : [])];
+    pen.font = `600 ${11 * big}px ${getComputedStyle(document.body).fontFamily}`;
+    return all.map(l => [l.join('\n'), Math.max(...l.map(t => pen.measureText(t).width)) / 2 + 4, l.length * 11 * big * 1.15 / 2 + 3]);
+  }
+  /** From this zoom on a floor shows its names. More rooms need more room. */
+  const namesFrom = count => Math.max(far + 1.42, Math.log2((count > 10 ? 5 : 4) * (big / 1.25) / metre()));
+  function planFor(names, zoom, avoid) {
+    const by = 2 ** (zoom - map.getZoom()), was = map.getPixelOrigin(), spot = at => { const q = point(at); return [q.x * by, q.y * by]; };
+    return { zoom, turn: map.getBearing(), was, spots: layNames(names.map(n => ({ parts: n.parts.map(r => r.at.map(spot)), lines: n.lines ||= forms(n.name) })), avoid)
+      .map(t => ({ ...t, at: fromPoint([t.x / by, t.y / by]), to: t.to && fromPoint([t.to[0] / by, t.to[1] / by]) })) };
+  }
+  const apart = (a, b) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180);
+  let thinking = 0;
+  function nameRooms(id, names, zoom, settling) {
+    if (!names.length) return;
+    const key = [id, floorNow(id), names.length, big].join(), from = namesFrom(names.length), turn = map.getBearing(), on = zoom >= from;
+    let p = plans[id];
+    if (p?.key !== key) p = plans[id] = { key };
+    const seen = () => map.getBounds().pad(.3).intersects(L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))));
+    const pins = () => [...pinned.values()].map(({ m }) => around(point(m.getLatLng()), 9, 9));
+    const fit = (q, z, a) => q && Math.abs(q.zoom - z) < .1 && apart(q.turn, a) < 1;
+    let next = p.now;
+    if (p.better && fit(p.better, zoom, turn)) next = p.better;
+    else if (settling && on && seen() && !fit(p.now, zoom, turn)) {
+      if (!p.now || !p.shown || zoom < p.now.zoom || apart(p.now.turn, turn) > 1) next = planFor(names, zoom, pins());
+      else {                                               // closer in, the names only drift apart: the better spots can wait until the fingers have stopped
+        clearTimeout(p.soon);
+        p.soon = setTimeout(() => {
+          if (plans[id] !== p || fingers || asleep() || map.getZoom() !== zoom || map.getBearing() !== turn) return;
+          p.better = planFor(names, zoom, pins());
+          draw();
+        }, 220);
+      }
+    }
+    else if (on && !p.now) next = p.first;
+    else if (on && p.now && zoom < p.now.zoom - .3 && p.first && apart(p.first.turn, turn) < 5) next = p.first;   // closer together again: the spots for far away
+    if (settling && !fit(p.first, from, turn) && near() && seen()) {   // got ready before they are needed
+      clearTimeout(thinking);
+      thinking = setTimeout(() => { if (plans[id] === p && !fingers && !asleep() && map.getBearing() === turn) p.first = planFor(names, from, []); }, 250);
+    }
+    if (next !== p.now) {
+      const moved = !!p.now && p.shown;
+      p.now = next;
+      names.forEach((n, i) => {
+        const t = n.t = next.spots[i], e = n.m.getElement(), span = e.firstChild;
+        if (span.textContent !== t.text) span.textContent = t.text;
+        e.classList.toggle('beside', !!t.to);
+        if (moved) slide(span, point(n.m.getLatLng()), point(t.at));
+        n.m.setLatLng(t.at);
+        if (t.to) n.line.setLatLngs([t.to, t.at]);
+      });
+    }
+    const show = p.shown = on && !!p.now;
+    for (const n of names) {
+      n.m.getElement().classList.toggle('off', !show);
+      n.line.setStyle({ color: night.matches ? '#f3f6f1' : '#2b2622', opacity: show && n.t?.to ? .8 : 0 });
     }
   }
+  /** The room names on the screen now, so other names keep clear of them. */
+  const namedNow = () => roomNames.filter(n => n.t && plans[n.id]?.shown).map(n => around(point(n.t.at), n.t.w, n.t.h));
   let floorsShown = '';
-  /** The floors of the building in view. The menu button says which one this is. */
+  /** How much of the screen a building takes, or 1 when most of the building is in view. */
+  function inSight(id) {
+    const o = map.getSize(), c = map.latLngToContainerPoint(home.getCenter()).subtract(point(home.getCenter())), e = edges(facts().rooms.filter(r => r.place === id).flatMap(r => r.at.map(at => point(at).add(c))));
+    const seen = over(e, { l: 0, r: o.x, t: 50, b: o.y }), all = (e.r - e.l) * (e.b - e.t);
+    return seen > all * .5 ? 1 : seen / (o.x * o.y);
+  }
+  /** The floors of the building that is really on the screen. The menu button says which one this is. */
   function drawFloors() {
-    const view = map.getBounds(), id = near() ? facts().homes.findLast(id => view.intersects(facts().rooms.filter(r => r.place === id).flatMap(r => r.at))) : null;
+    const [, id = null] = near() ? facts().homes.map(id => [inSight(id), id]).filter(([n]) => n > .12).sort((a, b) => b[0] - a[0])[0] || [] : [];
     const key = JSON.stringify([id, id && floorNow(id), id && floorsOf(id)]);
     if (key === floorsShown) return;
     floorsShown = key;
@@ -405,7 +492,7 @@ const FarmMap = (() => {
   function draw() {
     if (!home || asleep()) return;
     clearTimeout(rest);
-    if (peeked && gone(peeked.place)) return show(null);
+    if (peeked && !busyGoing && gone(peeked.place)) return show(null);
     drawFilters();
     drawFloors();
     paint(true);
@@ -414,8 +501,9 @@ const FarmMap = (() => {
     sweep();
   }
   function place(settling) {
-    drawRooms();
     const taken = drawPins(settling), here = freshSpot();
+    drawRooms(settling);
+    taken.push(...namedNow());
     if (here) taken.push(around(point(toMap(here.lat, here.lng)), 10, 10));
     for (const r of roads) r.setStyle({ weight: Math.max(3, 17 * 2 ** map.getZoom()) });
     drawNames(taken, settling);
@@ -463,7 +551,7 @@ const FarmMap = (() => {
       const { list, place, alone } = g, t = list[0], many = list.length > 1, number = !!place || many;
       const key = place ? 'in ' + place.id : list.map(t => t.id).join(' ');
       const sorts = Object.keys(DOTS).map(k => [k, list.filter(x => x.type === k)]).filter(([, all]) => all.length), need = !place && list.every(needs);
-      const count = all => all.length - (place ? all.filter(missing).length : 0), w = (need ? 1 : sorts.length) * 14, own = place ? outline(place.id) : [];
+      const count = all => all.length - (place ? all.filter(missing).length : 0), w = need ? 14 : sorts.reduce((n, [k]) => n + (SIGN[k] ? 21 : 14), 0), own = place ? outline(place.id) : [];
       let p = pinned.get(key), q = g.q;
       if (p && p.t !== t) { leave(p.m); pinned.delete(key); p = null; }
       if (own.length) {   // above the building. When another one is there: on it if it is big enough, or beside it
@@ -479,7 +567,7 @@ const FarmMap = (() => {
       taken.push(around(q, number ? w : 9, 12));
       const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : MANY[k] || k).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
       const flag = !need && list.some(needs), color = k => `style="--dot:${need ? NEED : DOTS[k] || DOTS.Photo}"`, wide = number ? Math.max(40, w * 2) : 40;
-      const html = number ? `<b>${need ? `<u class="need" ${color()}>${list.length}</u>` : sorts.map(([k, all]) => `<u ${color(k)}>${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>` : `<b ${color(t.type)}></b>`;
+      const html = number ? `<b>${need ? `<u class="need" ${color()}>${list.length}</u>` : sorts.map(([k, all]) => `<u ${color(k)}>${SIGN[k] || ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>` : `<b ${SIGN[t.type] ? 'class="sign" ' : ''}${color(t.type)}>${SIGN[t.type] || ''}</b>`;
       const at = own.length ? fromPoint(q) : g.at;
       if (!p) {
         const m = new Label(at, { alt: says, zIndexOffset: 1000, icon: L.divIcon({ className: `pin${number ? ' count' : ''}`, iconSize: [wide, 40], html }) });
@@ -534,35 +622,35 @@ const FarmMap = (() => {
   let settled = null, labels = [], labelled = '';
   /** One label for each place, made once. */
   function makeLabels() {
-    const key = [small, can.includes('work'), places.map(p => [p.id, p.name, p.type, p.lat, p.lng])].join();
+    const key = [small, can.includes('work'), places.map(p => [p.id, p.name, p.type, p.lat, p.lng]), shapes.map(s => [s.place, s.room])].join();
     if (key === labelled) return;
     labelled = key;
     settled = null;
     for (const i of labels) { i.m.remove(); i.line?.remove(); }
     const letters = { 1: 14 * small, 2: 12.5 * small, 3: 12.5 * small }, face = getComputedStyle(document.body).fontFamily;
-    labels = places.filter(p => p.lat !== null && p.type !== 'Area').map(p => {
-      const n = rank(p), at = toMap(p.lat, p.lng), [, before, text] = p.name.match(/^(Paddock )?(.*)$/);
+    const drawnParts = shapes.filter(s => s.place && s.room).map(s => ({ p: { id: s.place, name: s.room, room: s.room, roof: s.kind === 'Building' }, at: middle(s.at.map(c => toMap(...c))) }));   // a part with its own outline, such as the High Tunnel
+    labels = [...places.filter(p => p.lat !== null && p.type !== 'Area').map(p => ({ p, at: toMap(p.lat, p.lng) })), ...drawnParts].map(({ p, at }) => {
+      const n = rank(p), text = p.name.replace(/^Paddock /, '');   // a paddock is its number, from far and from close
       pen.font = `${n === 1 ? 700 : 600} ${letters[n]}px ${face}`;
       const wide = t => pen.measureText(t).width / 2 + 2;
       const m = new Label(at, { title: p.name, interactive: can.includes('work'), zIndexOffset: n === 1 ? 500 : 0,
-        icon: L.divIcon({ className: `name n${n} off`, iconSize: null, html: el('span', {}, ...(before ? [el('i', { textContent: before })] : []), text).outerHTML }) });
+        icon: L.divIcon({ className: `name n${n} off${p.roof ? ' roof' : ''}`, iconSize: null, html: el('span', { textContent: text }).outerHTML }) });
       m.on('click', e => {                                  // a name covers ground: up close, the spot under the finger counts, not where the name hangs
         const spot = near() ? map.mouseEventToLatLng(e.originalEvent) : e.latlng, got = whereIs(spot, { place: p.id });
-        peek(p.id, near() && got.place === p.id ? got.room : '', spot);
+        peek(p.id, p.room || (near() && got.place === p.id ? got.room : ''), spot);
       }).addTo(map);
-      return { p, n, at, m, short: wide(text), long: wide(p.name), h: letters[n] * .62, shy: /^(WELL|PROPANE)/.test(p.id) ? 1.4 : .5 };
+      return { p, n, at, m, w: wide(text), h: letters[n] * .62, shy: /^(WELL|PROPANE)/.test(p.id) ? 1.4 : .5 };
     });
   }
   function drawNames(taken, settling) {
     makeLabels();
-    const zoom = map.getZoom(), whole = zoom > far + 1.2, seen = map.getBounds();
-    const inside = near() && [...facts().buildings.values()].some(all => all.some(at => seen.intersects(L.latLngBounds(at))));   // up close at a building, the land around it goes without names
+    const zoom = map.getZoom();
     const items = labels.filter(i => {
-      const show = i.n === 1 || (!(inside && (i.n === 2 || i.shy > 1)) && (i.n === 2 ? zoom >= far + .35 : zoom > far + i.shy));
+      const show = i.n === 1 || (i.n === 2 ? zoom >= far + .35 : zoom > far + i.shy);
       if (!show) hide(i);
       return show;
     });
-    for (const i of items) { i.w = whole ? i.long : i.short; i.pin = point(i.at); if (i.n === 2) i.m.getElement().classList.toggle('whole', whole); }
+    for (const i of items) i.pin = point(i.at);
     function hide(i) { i.m.getElement().classList.add('off'); i.line?.setStyle({ opacity: 0 }); }
     const put = (i, glides) => {
       if (glides && i.q) slide(i.m.getElement().firstChild, point(i.m.getLatLng()), i.to);
@@ -638,31 +726,55 @@ const FarmMap = (() => {
       boxes.push(b);
       put(i, better && held.has(i) && i.was !== i.pick);
     }
-    // A number steps aside inside its own paddock when a name is in the way.
-    for (const i of second) {
-      if (settling) {
-        const at = shapes.filter(s => s.place === i.p.id && LOOK[s.kind] && s.kind !== 'Building').flatMap(s => s.at.map(c => point(toMap(...c)))).map(q => [q.y, q.x]);
-        const tries = [i.pin], cover = q => boxes.reduce((n, b) => n + over(b, around(q, i.w, i.h)), 0);
-        if (cover(i.pin)) for (let d = 4; at.length && d < 60; d += 4) for (let a = 0; a < 8; a++) {
-          const q = L.point(i.pin.x + d * Math.cos(a * Math.PI / 4), i.pin.y + d * Math.sin(a * Math.PI / 4));
-          if (within([q.y, q.x], at)) tries.push(q);
+    // The others lie on their own ground, on the part of it that is on the screen, and step aside there when something is in the way.
+    for (const i of [...second, ...items.filter(i => i.n === 3)]) {
+      const cover = q => boxes.reduce((n, b) => n + over(b, around(q, i.w, i.h)), 0);
+      if (settling || !i.spot) {
+        const own = shapes.filter(s => s.place === i.p.id && (s.room || '') === (i.p.room || '') && LOOK[s.kind] && s.kind !== 'Building' || i.p.room && s.room === i.p.room && s.place === i.p.id);
+        const ways = own.filter(s => s.kind === 'Road' || s.kind === 'Trail').map(s => s.at.map(c => point(toMap(...c)))), grounds = own.filter(s => s.kind !== 'Road' && s.kind !== 'Trail').map(s => s.at.map(c => { const q = point(toMap(...c)); return [q.y, q.x]; }));
+        const free = { l: view.l + i.w + 4, r: view.r - i.w - 4, t: view.t + i.h, b: view.b - i.h - 6 }, onScreen = q => q.x >= free.l && q.x <= free.r && q.y >= free.t && q.y <= free.b;
+        const base = onScreen(i.pin) ? i.pin : ways.length ? alongWay(ways, free) || i.pin : seenPart(grounds, free) || i.pin, tries = [base];
+        if (cover(base)) for (let d = 4; d < (grounds.length ? 60 : 40); d += 4) for (let a = 0; a < 8; a++) {
+          const q = L.point(base.x + d * Math.cos(a * Math.PI / 4), base.y + d * Math.sin(a * Math.PI / 4));
+          if (!grounds.length || grounds.some(at => within([q.y, q.x], at))) tries.push(q);
         }
-        const to = tries.find(q => !cover(q)) || tries.reduce((a, b) => cover(b) < cover(a) ? b : a);
-        i.off = { by: to.subtract(i.pin), zoom };
-        i.to = to;
-        put(i, i.q && !i.m.getElement().classList.contains('off') && point(i.m.getLatLng()).distanceTo(to) > 2);
+        i.to = tries.find(q => !cover(q)) || tries.reduce((a, b) => cover(b) < cover(a) ? b : a);
+        const shown = i.spot && !i.m.getElement().classList.contains('off') && point(i.m.getLatLng()).distanceTo(i.to) > 2;
+        i.spot = fromPoint(i.to);
+        if (i.n === 3 && cover(i.to)) { hide(i); continue; }
+        put(i, shown);
       } else {
-        i.to = i.off ? i.pin.add(i.off.by.multiplyBy(Math.min(1, 2 ** (zoom - i.off.zoom)))) : i.pin;
+        i.to = point(i.spot);
+        if (i.n === 3 && cover(i.to)) { hide(i); continue; }
         put(i);
       }
       boxes.push(around(i.to, i.w, i.h));
     }
-    for (const i of items.filter(i => i.n === 3)) {
-      const b = around(i.to = i.pin, i.w, i.h);
-      if (boxes.some(o => over(o, b))) { hide(i); continue; }
-      boxes.push(b);
-      put(i);
+  }
+  /** The roomiest spot of a paddock or field within the part of the screen that is free. */
+  function seenPart(grounds, free) {
+    let best = null, most = 0;
+    for (const at of grounds) {
+      const e = edges(at.map(([y, x]) => ({ x, y }))), l = Math.max(e.l, free.l), r = Math.min(e.r, free.r), t = Math.max(e.t, free.t), b = Math.min(e.b, free.b);
+      if (l > r || t > b) continue;
+      for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+        const x = l + (r - l) * i / 10, y = t + (b - t) * j / 10;
+        if (!within([y, x], at)) continue;
+        const n = 1 + Math.min(...at.map((q, k) => toLine([y, x], q, at[(k + 1) % at.length])), 14 + Math.min(x - free.l, free.r - x, y - free.t, free.b - y));
+        if (n > most) { most = n; best = L.point(x, y); }
+      }
     }
+    return best;
+  }
+  /** The spot of a road nearest to the middle of the screen. */
+  function alongWay(ways, free) {
+    const mid = L.point((free.l + free.r) / 2, (free.t + free.b) / 2);
+    let best = null;
+    for (const at of ways) for (let i = 1; i < at.length; i++) {
+      const a = at[i - 1], b = at[i], n = Math.max(1, Math.ceil(a.distanceTo(b) / 30));
+      for (let k = 0; k <= n; k++) { const q = L.point(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n); if (q.x >= free.l && q.x <= free.r && q.y >= free.t && q.y <= free.b && (!best || q.distanceTo(mid) < best.distanceTo(mid))) best = q; }
+    }
+    return best;
   }
 
   const called = t => /^FE-/.test(t.id) ? t.id : t.type;
@@ -672,16 +784,18 @@ const FarmMap = (() => {
     const all = Object.keys(DOTS).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention]);
     if (key === filtersShown) return;
     filtersShown = key;
-    const button = (name, color, pressed, flip) => {
+    const button = (name, color, pressed, flip, sign = '') => {
       const b = el('button', { type: 'button', ariaPressed: String(pressed), onclick: () => {
         flip();
         if (open && !kinds.includes(open.type) && !(attention && needs(open))) show(null); else draw();
       } }, el('i'), name);
-      b.firstChild.style.background = color;
+      b.firstChild.style.setProperty('--dot', color);
+      b.firstChild.innerHTML = sign;
       return b;
     };
+    const one = k => button(MANY[k] || k, DOTS[k], kinds.includes(k), () => { kinds = kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k]; }, SIGN[k]), safe = SAFETY.filter(k => all.includes(k));
     $('filters').replaceChildren(button('Needs attention', NEED, attention, () => { attention = !attention; }),
-      ...all.map(k => button(MANY[k] || k, DOTS[k], kinds.includes(k), () => { kinds = kinds.includes(k) ? kinds.filter(x => x !== k) : [...kinds, k]; })));
+      ...all.filter(k => !SAFETY.includes(k)).map(one), ...(safe.length ? [el('h3', { textContent: 'Safety' }), ...safe.map(one)] : []));
   }
 
   // A phone can keep the app open for days. After half an hour away, what needs somebody shows again.
@@ -695,8 +809,10 @@ const FarmMap = (() => {
 
   // ---------- the pin of a report ----------
   // A small map of its own, right in the report: slide it, zoom it, and hold the pin to move it. Where the pin lands fills in the place and the room.
-  const ORDER = ['Building', 'Garden', 'Arena', 'Water', 'Paddock'];
-  const shapeAt = at => shapes.filter(s => s.place && ORDER.includes(s.kind) && within(at, s.at.map(c => toMap(...c)))).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))[0];
+  const GROUND = ['Building', 'Garden', 'Arena', 'Water', 'Paddock', 'Field'], sizes = new WeakMap();
+  const sizeOf = s => sizes.get(s) || (sizes.set(s, Math.abs(s.at.map(c => toMap(...c)).reduce((n, [y, x], i, all) => { const [b, a] = all[(i + 1) % all.length]; return n + x * b - a * y; }, 0))), sizes.get(s));
+  /** What a spot lies in. The smallest outline counts: the High Tunnel lies in the Garden. */
+  const shapeAt = at => shapes.filter(s => s.place && GROUND.includes(s.kind) && within(at, s.at.map(c => toMap(...c)))).sort((a, b) => sizeOf(a) - sizeOf(b))[0];
   /** The building, garden or paddock a spot of the phone lies in. */
   const under = spot => set && shapes.length ? shapeAt(toMap(spot.lat, spot.lng))?.place || null : null;
   let mini, pin, land, upstairs, tags = [], smallRooms = [], smallKey = '', drawnKey = '', landed = null;
@@ -817,6 +933,8 @@ const FarmMap = (() => {
     const outer = OUTDOORS.test(pick.room), has = Places.roomsOf(place).includes('Exterior');
     if (same && outer && (!indoors || atWall)) return { place, room: pick.room };
     if (inner) return { place, room: inner.name };
+    if (shape?.room && shape.place === place) return { place, room: shape.room };
+    if (same && shapes.some(s => s.room && s.room === pick.room && s.place === place)) return { place, room: '' };   // the pin was moved out of that part
     if (built && !indoors && !(atWall && pick.room) && has && (hasRooms(place) || same && pick.room)) return { place, room: 'Exterior' };
     return { place, room: same && !(outer && indoors) ? pick.room : '' };
   }
@@ -872,7 +990,8 @@ const FarmMap = (() => {
   /** Tapping a dot says what it is, just below the map. More opens the whole card. */
   function show(t, undo) {
     tapped?.remove();
-    tapped = null;
+    marked?.remove();
+    tapped = marked = null;
     views(false);
     open = t;
     peeked = null;
@@ -883,6 +1002,17 @@ const FarmMap = (() => {
     if (t) reveal(where(t).at);
   }
   // ---------- zoom on me ----------
+  let finderButton;
+  /** Away from the farm the button is of no use, so it hides. It keeps its place, so nothing else moves. When the phone does not know, it stays. */
+  function findable() {
+    let was = JSON.parse(localStorage.getItem('away') || 'null');
+    if (was && Date.now() - was > 6 * 3600000) was = null;
+    if (recent()) {
+      const near = Math.min(...places.filter(p => p.lat !== null).map(p => metres(spot, p))), away = near > (was ? ON_FARM : ON_FARM + 200);   // two limits, so it does not flicker at the edge
+      if (away !== !!was || away && Date.now() - was > 600000) { was = away ? Date.now() : null; away ? localStorage.setItem('away', was) : localStorage.removeItem('away'); }
+    }
+    if (finderButton) finderButton.style.visibility = was ? 'hidden' : '';
+  }
   let seeking = 0;
   /** Slides to where the phone is, close enough to tap the exact spot. */
   async function zoomOnMe() {
@@ -900,6 +1030,31 @@ const FarmMap = (() => {
     if (here.acc > 30) tell(`Your phone is only sure within ${Math.round(here.acc / 5) * 5} m (${Math.round(here.acc * 3.28 / 10) * 10} ft).`);
   }
 
+  /** From the list of places: goes there on the map, with its small card. A building with rooms opens on its rooms. */
+  let visiting = 0;
+  async function visit(id) {
+    if (starting) await starting;
+    if (!home) return false;
+    const own = shapes.filter(s => s.place === id && LOOK[s.kind]), p = places.find(p => p.id === id), spot = p.lat !== null && toMap(p.lat, p.lng);
+    const all = own.flatMap(s => s.at.map(c => toMap(...c)));
+    if (!all.length && !spot) return false;
+    const mine = ++visiting;
+    resting = false;                                       // the map is moved from here, not by a finger
+    peek(id, '', all.length ? null : spot, !all.length);   // a well has no outline: there the pin shows where it is
+    if (all.length && !hasRooms(id)) marked = L.layerGroup(own.map(s => { const open = s.kind === 'Road' || s.kind === 'Trail'; return L[open ? 'polyline' : 'polygon'](s.at.map(c => toMap(...c)), { color: night.matches ? '#7ccf92' : '#2c7a3f', weight: open ? 5 : 4, fill: false, interactive: false, smoothFactor: 0, renderer: lines }); })).addTo(map);   // which one it is
+    const size = map.getSize(), low = $('pin').offsetHeight, least = 45 * metre();
+    let area = L.latLngBounds(all.length ? all : [spot]);
+    if (all.length && own.every(s => s.kind === 'Road' || s.kind === 'Trail')) area = area.pad(.05);
+    const wide = Math.max(area.getEast() - area.getWest(), area.getNorth() - area.getSouth()), more = Math.max(0, least - wide) / 2;
+    area = L.latLngBounds([area.getSouth() - more, area.getWest() - more], [area.getNorth() + more, area.getEast() + more]);
+    const { center, zoom } = map._getBoundsCenterZoom(area, { paddingTopLeft: [24, 76], paddingBottomRight: [24, low + 24] });
+    busyGoing = true;
+    setTimeout(() => { if (mine === visiting) busyGoing = false; }, 900);
+    glide(center, Math.min(zoom, 3), 450);
+    if (size.y && view.name === 'home') go({ name: 'map' });
+    return true;
+  }
+  let busyGoing = false;                                   // on the way there: the card stays, though the place is not on the screen yet
   /** The place whose name is below the map has been moved off the screen. */
   function gone(id) {
     const at = shapes.filter(s => s.place === id && LOOK[s.kind]).flatMap(s => s.at.map(c => toMap(...c)));
@@ -915,38 +1070,24 @@ const FarmMap = (() => {
 
   /** Everything about it, with its photos. */
   function card(t) {
-    const photos = el('div', { className: 'photos' });
     $('pin').classList.add('card');
     $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
       ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
-      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : []), closer(), photos);
+      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : []), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
     $('pin').scrollTop = 0;
-    if (t.entry) showPhotos(t, photos);
     reveal(where(t).at);
   }
 
   /** Tapping a room, a paddock or a name says what it is too. More opens its page. */
-  function peek(id, room, at) {
+  function peek(id, room, at, sure) {
     show(null);
-    peeked = { place: id, room, at: at && near() ? L.latLng(at) : null };
+    peeked = { place: id, room, at: at && (sure || near()) ? L.latLng(at) : null };
     if (peeked.at) tapped = new Label(peeked.at, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'drop', iconSize: [48, 56], iconAnchor: [24, 50], html: DROP }) }).addTo(map);
     $('pin').replaceChildren(el('h2', { textContent: room || placeName(id) }), ...line('', room && placeName(id)),
       ...(can.includes('report') || can.includes('work') ? [el('button', { type: 'button', className: 'make', textContent: 'New report', onclick: e => ask(e.currentTarget, looking) })] : []),
       el('button', { type: 'button', textContent: 'More', onclick: () => go({ name: 'place', place: id, ...(room && { room }) }) }), closer());
-    reveal(at);
-  }
-
-  async function showPhotos(t, into) {
-    into.textContent = 'Getting the photos.';
-    try {
-      const { photos } = await Server.call('photos', { entry: t.entry });
-      into.textContent = photos.length ? '' : 'No photos yet.';
-      for (const [i, id] of photos.entries()) {
-        const { data } = await Server.call('photo', { id });
-        into.append(el('img', { src: URL.createObjectURL(bytes(data)), alt: `${called(t)}, photo ${i + 1}` }));
-      }
-    } catch (err) { into.append(el('p', { textContent: err.stop ? err.message : 'No answer. Photos need signal.' })); }
+    if (!sure) reveal(at);
   }
 
   const toWall = (at, r) => Math.min(...r.at.map((q, i) => toLine(at, q, r.at[(i + 1) % 4]))) * r.real[2] / Math.hypot(r.at[1][0] - r.at[0][0], r.at[1][1] - r.at[0][1]);   // metres
@@ -1084,8 +1225,10 @@ const FarmMap = (() => {
     const mine = roomOf(t).sort((a, b) => size(b) - size(a))[0];
     if (t.lat === null && mine) { const [lat, lng] = middle(mine.at); return fromMap({ lat, lng }); }
     if (t.lat !== null) return { lat: t.lat, lng: t.lng };
+    const part = room && shapes.find(s => s.place === id && s.room === room);
+    if (part) { const [lat, lng] = [0, 1].map(k => part.at.reduce((n, c) => n + c[k], 0) / part.at.length); return { lat, lng }; }
     const p = places.find(p => p.id === id);
     return p && p.lat !== null ? { lat: p.lat, lng: p.lng } : null;
   }
-  return { whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown, bytes };
+  return { visit, findable, whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown };
 })();

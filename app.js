@@ -18,14 +18,16 @@ const REPORTS = {
   water: { group: 'Problem', name: 'Water or leak', kind: 'Problem', rank: 'High', steps: ['Where the water is', 'Where it comes in', 'The same spot outside'] },
   blank: { group: 'Problem', name: 'Something else', plain: true, kind: 'Problem', steps: [] },
   extinguisher: { group: 'Record', name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
+  firstaid: { group: 'Record', name: 'First aid kit', kind: 'First aid kit', needs: 'safety', steps: ['Place in room', 'Close up'] },
+  aed: { group: 'Record', name: 'Defibrillator', kind: 'Defibrillator', needs: 'safety', hint: 'Dates on the pads and the battery, if you see them', steps: ['Place in room', 'Close up', 'Label with the dates'] },
   outlet: { group: 'Record', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
   breaker: { group: 'Record', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
   shutoff: { group: 'Record', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
   note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', steps: [] },
 };
-const PINNED = ['Problem', 'Outlet', 'Breaker panel', 'Water shutoff'];              // these get a pin by themselves
-const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', Extinguisher: 'extinguisher' };
-const LEAD = /^(Outlet|Breaker panel|Water shutoff|Extinguisher): /;                 // how the log says what kind it is
+const PINNED = ['Problem', 'Outlet', 'Breaker panel', 'Water shutoff', 'First aid kit', 'Defibrillator'];   // these get a pin by themselves
+const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', 'First aid kit': 'firstaid', Defibrillator: 'aed', Extinguisher: 'extinguisher' };
+const LEAD = /^(Outlet|Breaker panel|Water shutoff|First aid kit|Defibrillator|Extinguisher): /;   // how the log says what kind it is
 const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === group && (!REPORTS[k].needs || can.includes(REPORTS[k].needs)));
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
@@ -47,6 +49,21 @@ const metres = (a, b) => {
   return Math.hypot(x, y) * 6371000;
 };
 
+// ---------- the slim bar at the top, for what takes longer than a moment ----------
+// The page itself shows it from the first instant, so a slow opening never looks stuck. It waits a third of a second, so quick things show nothing.
+let waits = 1;                           // the opening
+const bar = () => { $('bar').className = waits ? 'on' : ''; $('bar').firstChild.style.width = ''; };
+/** Shows the bar until this is done. Gives back the same promise. */
+function waiting(promise) {
+  waits++;
+  if (waits === 1) bar();
+  const over = () => { waits = Math.max(0, waits - 1); if (!waits) bar(); };
+  promise.then(over, over);
+  return promise;
+}
+/** For work in steps, how far it is. */
+const progress = part => { if (waits) { $('bar').className = 'on part'; $('bar').firstChild.style.width = Math.round(part * 100) + '%'; } };
+
 // ---------- location ----------
 let denied = false;
 function findSpot() {
@@ -54,6 +71,7 @@ function findSpot() {
   watching = navigator.geolocation.watchPosition(p => {
     spot = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
     denied = false;
+    FarmMap.findable();
     // It fills in the place once. After that, and while they are choosing one, nothing here moves by itself.
     if (draft && !draft.place && !$('draft').hidden && !$('whereFold').contains(document.activeElement)) { fillPlace(); if (draft.place) showPlaces(); }
   }, err => { if (err.code === 1) { denied = true; stopSpot(); } }, { enableHighAccuracy: true, maximumAge: 15000 });
@@ -82,17 +100,21 @@ const recent = () => spot && Date.now() - spot.at < 120000;
 const freshSpot = () => recent() && places.some(q => q.lat !== null && metres(spot, q) < ON_FARM) ? spot : null;
 
 // ---------- taking a photo ----------
+/** Draws a picture no larger than this on its long side. */
+function copyOf(img, side, quality, as = 'image/jpeg') {
+  const k = Math.min(1, side / Math.max(img.width, img.height)), c = el('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(ok => c.toBlob(ok, as, quality));
+}
+/** The photo as it is sent, and a small copy that shows at once later. */
 async function shrink(file) {
   try {
     const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-    const c = el('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await copyOf(img, MAX_SIDE, .85), small = await copyOf(img, 1200, .8).catch(() => null);
     img.close();
-    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85));
-    if (blob) return blob;
+    if (blob) return { blob, small };
   } catch {}
-  if (file.type === 'image/jpeg') return file;
+  if (file.type === 'image/jpeg') return { blob: file };
   throw new Error('That file is not a photo this page can read.');
 }
 
@@ -164,7 +186,7 @@ async function addPhoto(file) {
   await show();
   await kept;
   shrinking = shrinking.then(async () => {
-    try { photo.blob = await shrink(file); if (draft === mine) await keepDraft(); }
+    try { Object.assign(photo, await shrink(file)); if (draft === mine) await keepDraft(); }
     catch (err) {
       mine.photos = mine.photos.filter(p => p !== photo);
       if (draft !== mine) return;
@@ -229,7 +251,7 @@ function fillPlace() {
 function guessPlace() {
   const here = freshSpot();
   if (!here || here.acc > GOOD_FIX) return null;
-  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel'].includes(draft.kind) && FarmMap.under(here);
+  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel', 'First aid kit', 'Defibrillator'].includes(draft.kind) && FarmMap.under(here);
   if (field) return field;
   const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
   const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
@@ -463,9 +485,8 @@ function showKinds() {
 function showShots() {
   const asked = steps();
   $('cardName').textContent = draft.edit ? 'Edit report' : REPORTS[draft.report].group;
-  const saved = draft.photos.filter(p => !p.blob);
-  const taken = p => p.url === '-' ? el('p', { className: 'box', textContent: 'Saved photo' }) : !p.blob ? el('a', { className: 'box', href: p.url, target: '_blank', rel: 'noopener', textContent: saved.length > 1 ? `Open photo ${saved.indexOf(p) + 1}` : 'Open photo' })
-    : el('figure', {}, el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || 'Photo' }), p.had ? '' : p.step !== undefined ? button('Retake', () => shoot(p.step), { className: 'quiet' }) : button('Remove', async () => { draft.photos = draft.photos.filter(x => x !== p); await keepDraft(); showShots(); }, { className: 'quiet' }));
+  const taken = p => !p.blob ? Photos.tile([{ id: p.id || `${draft.edit}-${draft.photos.indexOf(p) + 1}` }], 0)   // it is saved: a tap shows it large
+    : el('figure', {}, el('img', { src: URL.createObjectURL(p.blob), alt: asked[p.step] || 'Photo', onclick: e => Photos.show([{ blob: p.blob }], 0, e.target) }), p.had ? '' : p.step !== undefined ? button('Retake', () => shoot(p.step), { className: 'quiet' }) : button('Remove', async () => { draft.photos = draft.photos.filter(x => x !== p); await keepDraft(); showShots(); }, { className: 'quiet' }));
   const boxes = asked.length + draft.photos.filter(p => p.step === undefined).length, row = boxes % 3 === 0;   // a full row above: then a low one below it
   pictures($('shots'), [
     ...asked.map((t, i) => { const p = draft.photos.find(x => x.step === i); return p ? taken(p) : button(t, () => shoot(i), { className: 'box' }); }),   // a box for every photo it asks for
@@ -483,7 +504,7 @@ async function keep(fixed) {
   busy = true;
   tapped.textContent = 'Saving';
   try {
-    await shrinking;
+    await waiting(shrinking);
     if (!draft) return;
     if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
     if (!draft.photos.length && !(can.includes('report') && draft.note.trim())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
@@ -498,7 +519,7 @@ async function keep(fixed) {
       await Store.change(old.id, was => ({ ...was, place, also, rooms, report, kind, rank, said, ...words, ...(old.fields.includes('pin') && { tap: pin, lat: at.lat, lng: at.lng }),
         photos: [...was.photos, ...more], state: 'waiting', edits: [...(was.edits || []), ...(old.fields.length ? [{ id: hex(4), fields: old.fields, at: Date.now() }] : [])] }));
     }
-    const e = old ? { id: old.id, place: draft.place } : { ...draft, ...words, said: draft.note, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting' };
+    const e = old ? { id: old.id, place: draft.place } : { ...draft, ...words, said: draft.note, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting', secret: !!REPORTS[draft.report].secret };
     if (e.kind === 'Extinguisher') localStorage.setItem('lastUnit', JSON.stringify({ place: e.place, at: Date.now() }));
     if (!old) await Store.putEntry(e);
     await Store.del('draft');
@@ -576,6 +597,7 @@ if (view.name === 'map' || view.name === 'ready') history.replaceState(view = { 
 // Everything but the map is a card on top of it. "over" counts the cards, so X can take them all away in one step.
 const NAMES = { list: 'Places', recent: 'My reports', feedback: 'Feedback', phones: 'Phones' };
 function go(to) {
+  Photos.forget();
   view = { ...to, over: ['home', 'map'].includes(to.name) ? 0 : (view.over || 0) + 1 };
   history.pushState(view, '');
   note = '';
@@ -586,6 +608,7 @@ function go(to) {
   show();
 }
 addEventListener('popstate', e => {
+  if (Photos.back()) return;                                // it only closed a picture
   if (left) { left = false; return; }
   if (draft) {
     if (snapping()) { draft.step = null; show(); }   // from the camera to the form
@@ -597,16 +620,19 @@ addEventListener('popstate', e => {
   note = '';
   show(true);
   scrollTo(0, 0);
-  show();
+  show().then(arrive);
 });
 $('back').onclick = () => history.state ? history.back() : go({ name: 'home' });
 /** Back to the map as it was left, however many cards lie on it. */
-function toMap() {
+function toMap(then = null) {
+  after = then;
   const n = (history.state?.over || 0) + (history.state?.entry ? 1 : 0);
   if (n) return history.go(-n);
   history.replaceState(view = { name: 'home' }, '');
-  show();
+  show().then(arrive);
 }
+let after = null;                        // what to do once the map is there
+const arrive = () => { const f = after; after = null; f?.(); };
 const closeCard = () => { if (!busy) draft ? putAside() : toMap(); };
 $('close').onclick = closeCard;
 document.querySelector('main').onclick = e => { if (e.target === e.currentTarget && document.body.classList.contains('carded')) closeCard(); };   // the map beside the card
@@ -696,10 +722,12 @@ let have = null;                         // what the phone's storage said last t
 // ---------- my reports ----------
 // Everything this person reported, on whatever phone or computer: what this phone has, and what the log and the job list know.
 const SORTS = { date: 'By date', rank: 'By urgency', place: 'By area', last: 'By latest change' };
-const BOTH = { both: 'All reports', problem: 'Problems', record: 'Records' };
+const BOTH = { both: 'All kinds', problem: 'Problems', record: 'Records' };
 const STATUSES = ['Not started', 'In progress', 'Waiting', 'Done'];
 let opened = null, tracked = false, doing = null, drawnMine = '';   // the report that is open, whether its history is, and an update being written
-let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', onlyOpen = false, kinds = 'both';
+let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', only = 'all', older = false, kinds = 'both';
+const ONLY = { open: 'Open', done: 'Finished', all: 'All' };
+const RECENT = 30;         // days of finished work shown before "Show older"
 const local = t => { const d = new Date(t); return `${day(d)} ${two(d.getHours())}:${two(d.getMinutes())}`; };   // written like the sheet does, so the two sort together
 const clockOf = w => w.length > 10 ? hour(w.replace(' ', 'T')) : '';
 const dayName = d => {
@@ -741,7 +769,9 @@ function mineOf(entries, gone = []) {
       if (as(e) !== as(f)) Object.assign(e, { place: f.place, room: f.room, rooms: f.rooms, also: [], note: f.note, kind: f.kind, report: f.report, said: undefined });
     }
   }
-  return [...all.values()].map(e => {
+  // One that the sheet no longer has was deleted from another phone or by hand: it leaves this list too. Only the list; nothing on the phone is touched.
+  const logged = new Set(Places.log().map(l => l.id)), away = e => e.state === 'saved' && !e.remote && !e.edits?.length && logged.size > 0 && !logged.has(e.id) && Places.since() > Math.max(e.touched || 0, e.at || 0);
+  return [...all.values()].filter(e => !away(e)).map(e => {
     const job = Places.jobFor(e.id), h = Places.history(e.id);
     return { ...e, status: job?.status || (e.kind === 'Problem' ? e.fixed ? 'Done' : 'Not started' : ''), rank: job?.rank || e.rank, last: [e.on, ...h.map(x => x[0])].sort().at(-1) };
   });
@@ -757,6 +787,9 @@ const SAYS = {
   Pin: (a, b) => a && b ? 'Pin moved' : b ? 'Pin placed' : 'Pin removed',
   Photo: () => 'Photo added',
   Update: (a, b) => `Note: ${b}`,
+  Deleted: () => 'Deleted',
+  'Brought back': () => 'Brought back',
+  Room: (a, b) => a ? `Room renamed from ${a} to ${b}` : `Room added: ${b}`,
   Status: (a, b) => `Marked ${b.toLowerCase()}`,
   Note: (a, b) => {                                        // only the new words; the old ones stay in the sheet
     const [k, t] = split(a), [kind, text] = split(b);
@@ -766,14 +799,14 @@ const SAYS = {
   Kind: (a, b) => `Kind changed from ${a} to ${b}`,
   'How urgent': (a, b) => `Urgency changed from ${a} to ${b}`,
 };
-/** Everything that happened to a report, oldest first. */
+/** Everything that happened to a report, newest first. It is kept the other way round. */
 function stepsOf(e) {
   const h = Places.history(e.id), was = h.length ? h : (e.changes || []).map(c => [local(c.at), '', c.what, c.before, c.after]);
   const steps = [...(was.some(x => x[2] === 'Reported') ? [] : [[e.on, '', 'Reported', '', e.fixed ? 'fixed' : '']]), ...was];
   const last = steps.filter(x => x[2] === 'Status').at(-1)?.[4] || (steps.some(x => x[2] === 'Reported' && x[4] === 'fixed') ? 'Done' : 'Not started');
   return [...steps.map(([when, who, what, a, b]) => el('li', {}, el('b', { textContent: [whenOf(when), who].filter(Boolean).join(', ') }), (SAYS[what] || (() => what))(a, b))),
     ...(e.edits?.length ? [el('li', { textContent: 'Your last change is not sent yet' })] : []),
-    ...(e.status && e.status !== last ? [el('li', { textContent: `Now ${e.status.toLowerCase()}` })] : [])];   // changed in the Task Tracker itself, which keeps no times
+    ...(e.status && e.status !== last ? [el('li', { textContent: `Now ${e.status.toLowerCase()}` })] : [])].reverse();   // changed in the Task Tracker itself, which keeps no times
 }
 /** The line that unfolds into the history. */
 function historyOf(e) {
@@ -785,7 +818,7 @@ function historyOf(e) {
 /** Says how a job is coming along: another status, a few words, or both. It waits on the phone until there is signal. */
 function updateOf(e) {
   if (!can.includes('history') || !e.status || !e.logged && !e.photos.some(p => p.url)) return [];
-  const box = el('div', { className: 'update', hidden: doing?.id !== e.id }), open = el('button', { type: 'button', textContent: 'Update', hidden: doing?.id === e.id, onclick: () => { doing = { id: e.id, status: e.status, text: '' }; draw(); box.hidden = false; open.hidden = true; } });
+  const box = el('div', { className: 'update', hidden: doing?.id !== e.id }), open = el('button', { type: 'button', textContent: 'Change status', hidden: doing?.id === e.id, onclick: () => { doing = { id: e.id, status: e.status, text: '' }; draw(); box.hidden = false; open.hidden = true; } });
   const words = el('textarea', { rows: 2, maxLength: 5000, ariaLabel: 'Note', placeholder: 'What happened, or what it needs', oninput: () => { doing.text = words.value; } });
   const draw = () => {
     words.value = doing.text;
@@ -812,7 +845,7 @@ async function change(e, by) {
   by.disabled = true;
   by.textContent = 'Opening';
   try {
-    const { photos } = await Server.call('photos', { entry: e.id }, 20000), { remote, on, last, status, ...own } = e;
+    const photos = await waiting(Photos.photosOf(e.id)), { remote, on, last, status, ...own } = e;
     const here = { ...own, photos: photos.map(id => ({ url: '-', id })) };
     await Store.putEntry(here);
     await edit(here);
@@ -823,42 +856,82 @@ $('sortBy').value = sorting;
 $('sortBy').onchange = e => { sorting = e.target.value; localStorage.setItem('sort', sorting); opened = null; refresh(); };
 $('kindBy').replaceChildren(...Object.keys(BOTH).map(k => el('option', { value: k, textContent: BOTH[k] })));
 $('kindBy').onchange = e => { kinds = e.target.value; opened = null; refresh(); };
-$('onlyOpen').onclick = () => { onlyOpen = !onlyOpen; opened = null; refresh(); };
+$('onlyBy').replaceChildren(...Object.keys(ONLY).map(k => button(ONLY[k], () => { only = k; older = false; opened = null; refresh(); })));
+/** When a report was finished and by whom, or null when nobody wrote that down. */
+function endOf(e) {
+  if (e.status !== 'Done') return null;
+  const job = Places.jobFor(e.id), last = Places.history(e.id).filter(x => x[2] === 'Status' && x[4] === 'Done').at(-1);
+  return job?.ended || last && [last[0].slice(0, 10), last[1]] || e.fixed && [e.date, ''] || null;
+}
+/** Finished work of the whole farm that is not one of these reports, in the same shape. */
+function finishedOf(mine) {
+  if (!can.includes('finished')) return [];
+  const own = new Set(mine.map(e => e.id));
+  return Places.finishedJobs().filter(j => !own.has((j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1])).map(j => {
+    const place = Places.placeOf(j);
+    return { id: 'job ' + j.key, job: j, place: place?.id || j.area, room: j.sub !== 'General' && j.sub !== place?.sub ? j.sub : '', status: 'Done', rank: j.rank, kind: 'Problem', note: j.what, report: 'blank', ended: j.ended, photos: [], at: j.ended ? new Date(j.ended[0] + 'T12:00').getTime() : 0, state: 'saved' };
+  });
+}
 function showMine(entries, gone, updates) {
-  const box = $('recent'), all = mineOf(entries, gone), open = onlyOpen && kinds !== 'record';   // a record is never open
-  const shown = all.filter(e => (kinds === 'both' || (kinds === 'problem') === Boolean(e.status)) && (!open || e.status && e.status !== 'Done'));
-  $('onlyOpen').hidden = kinds === 'record';
-  $('sorts').hidden = all.length < 2;
-  $('onlyOpen').textContent = onlyOpen ? 'Show all items' : 'Show open items';   // says what a tap does
+  const box = $('recent'), all = mineOf(entries, gone), which = kinds === 'record' ? 'all' : only, others = finishedOf(all);   // a record is never open or finished
+  const old = day(new Date(Date.now() - RECENT * 864e5)), ended = which === 'done' ? [...all.map(e => ({ ...e, ended: endOf(e) })).filter(e => e.status === 'Done'), ...others] : [];
+  const shown = which === 'done' ? ended.filter(e => older || e.ended && e.ended[0] >= old) : all.filter(e => (kinds === 'both' || (kinds === 'problem') === Boolean(e.status)) && (which === 'all' || e.status && e.status !== 'Done'));
+  $('onlyBy').hidden = kinds === 'record';
+  $('sorts').hidden = all.length < 2 && !others.length;
+  [...$('onlyBy').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(ONLY)[i] === only); });
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
-  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, onlyOpen, kinds, opened, doing?.id, can, day(new Date())]);
+  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
   drawnMine = now;
-  const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0;
+  const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0, end = e => e.ended?.[0] || '';
   const [key, title, order] = {
+    end: [end, k => k ? dayName(k) : 'Day not known', (a, b) => end(b).localeCompare(end(a)) || byTime(a, b)],
     date: [e => e.date, dayName, (a, b) => b.date.localeCompare(a.date) || byTime(a, b)],
     last: [e => e.last.slice(0, 10), dayName, (a, b) => b.last.localeCompare(a.last) || byTime(a, b)],
     rank: [e => e.status ? e.rank : '', k => k || 'Only for the record', (a, b) => (e => e < 0 ? 9 : e)(RANKS.indexOf(a.status && a.rank)) - (e => e < 0 ? 9 : e)(RANKS.indexOf(b.status && b.rank)) || done(a) - done(b) || byTime(a, b)],
     place: [e => placeName(e.place), k => k, (a, b) => placeName(a.place).localeCompare(placeName(b.place), undefined, { numeric: true }) || done(a) - done(b) || byTime(a, b)],
-  }[sorting];
+  }[which === 'done' && (sorting === 'date' || sorting === 'last') ? 'end' : sorting];
   let head = null;
   box.replaceChildren(...shown.sort(order).flatMap(e => {
     const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
     head = k;
-    return [...out, mineRow(e, updates.filter(u => u.id === e.id))];
-  }), ...(shown.length ? [] : [el('p', { textContent: open ? 'No open items.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]));
+    return [...out, e.job ? jobRow(e) : mineRow(e, updates.filter(u => u.id === e.id), which === 'done')];
+  }), ...(shown.length ? [] : [el('p', { textContent: which === 'open' ? 'Nothing open.' : which === 'done' ? ended.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]),
+    ...(shown.length < ended.length ? [button('Show older', () => { older = true; refresh(); }, { className: 'quiet' })] : []),
+    ...(bin.length ? [binOf(bin)] : []));
 }
-function mineRow(e, updates) {
+/** One finished job of the farm, reported by somebody else or written in the Task Tracker. */
+function jobRow(e) {
+  const j = e.job, where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
+  const entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim();
+  const [on, who] = e.ended || [];
+  const d = el('details', { className: 'mine', open: opened === e.id }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? '' : on && whenOf(on), who].filter(Boolean).join(', ') }))));
+  const look = () => {
+    if (d.childElementCount > 1) return;
+    d.append(el('div', {}, el('dl', {}, ...fact('What', j.what.length > 60 && j.what), ...fact('Where', where), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
+      ...(entry ? Places.photosOf(entry) : []), ...(entry && Places.history(entry).length ? [historyOf(e.past ||= { ...e, id: entry, on: Places.history(entry)[0][0] })] : []),
+      el('button', { type: 'button', textContent: 'Open again', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no) say(no); } })));
+  };
+  if (d.open) look();
+  d.dataset.id = e.id;
+  d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) { look(); alone(d, e.id); } else if (opened === e.id) opened = null; });
+  return d;
+}
+/** One report open at a time. */
+const alone = (d, id) => { opened = id; document.querySelectorAll('#recent .mine[open]').forEach(o => { if (o !== d) o.open = false; }); };
+function mineRow(e, updates, done) {
   const late = e.edits?.length || updates.some(u => !u.why), where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, time = sorting === 'last' ? e.last : e.on;
-  const small = [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? clockOf(time) : whenOf(time), e.status !== 'Not started' && e.status, e.state === 'stuck' ? 'not saved' : late ? 'change not sent yet' : e.state === 'waiting' && 'not sent yet'].filter(Boolean).join(', ');
-  const fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [], links = e.photos.filter(p => p.url && p.url !== '-');
+  const small = [sorting === 'place' ? e.room : where, done ? sorting === 'date' || sorting === 'last' ? '' : e.ended && whenOf(e.ended[0]) : sorting === 'date' || sorting === 'last' ? clockOf(time) : whenOf(time), done ? e.ended?.[1] : e.status !== 'Not started' && e.status, e.state === 'stuck' ? 'not saved' : late ? 'change not sent yet' : e.state === 'waiting' && 'not sent yet'].filter(Boolean).join(', ');
+  const fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
+  const pics = e.photos.map((p, i) => p.blob ? p : { id: p.id || `${e.id}-${i + 1}` });
+  const photos = el('div', { className: 'photos' }), look = () => { if (!photos.childElementCount) photos.append(...(pics.length ? Photos.row(pics) : e.remote ? Places.photosOf(e.id) : [])); };   // they come when it is opened
+  if (opened === e.id) look();
   const d = el('details', { className: 'mine', open: opened === e.id }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small }))),
     el('div', {},
       ...(e.state === 'stuck' ? [el('p', { textContent: `${e.edits?.length ? 'Change not' : 'Not'} saved: ${e.why}` })] : []),
-      ...updates.filter(u => u.why).map(u => el('p', { textContent: `Update not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),
+      ...updates.filter(u => u.why).map(u => el('p', { textContent: `Change not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),
       el('dl', {}, ...fact('What', e.kind === 'Extinguisher' ? `Fire extinguisher ${e.thing || ''}` : REPORTS[e.report]?.plain ? e.kind : REPORTS[e.report]?.name || e.kind), ...fact('Where', where), ...fact('How urgent', e.status && e.rank), ...fact('Status', e.status), ...fact('Note', wordsOf(e))),
-      ...links.map((p, i) => el('a', { className: 'open', href: p.url, target: '_blank', rel: 'noopener', textContent: links.length > 1 ? `Open photo ${i + 1}` : 'Open photo' })),
-      ...(e.state === 'saved' && !links.length && !(e.photos.length === 0 && !e.remote) ? Places.photosButton(e.id) : []),
+      photos,
       historyOf(e), ...updateOf(e),
       el('div', { className: 'acts' },
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.change(e.id, x => ({ ...x, state: 'waiting' })); send(); } })] : []),
@@ -867,7 +940,7 @@ function mineRow(e, updates) {
   d.dataset.id = e.id;
   d.addEventListener('toggle', () => {
     if (!d.isConnected) return;
-    if (d.open) { opened = e.id; document.querySelectorAll('#recent .mine[open]').forEach(o => { if (o !== d) o.open = false; }); }
+    if (d.open) { look(); alone(d, e.id); }
     else if (opened === e.id) opened = null;
   });
   return d;
@@ -893,7 +966,7 @@ async function show(now) {
   $('top').hidden = !carded && !full;
   if (carded && !draft) $('cardName').textContent = view.name === 'place' ? view.room || placeName(view.place) : NAMES[view.name];
   $('goList').hidden = !can.includes('work');
-  $('goRecent').hidden = !entries.length && !Places.log().some(l => !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id));
+  $('goRecent').hidden = !entries.length && !Places.log().some(l => !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id)) && !(can.includes('finished') && Places.finishedJobs().length);
   $('goFeedback').hidden = !can.includes('feedback');
   $('goPhones').hidden = !can.includes('phones');
   $('mapFold').hidden = !full;
@@ -943,8 +1016,8 @@ async function show(now) {
   $('feedbackBox').hidden = !can.includes('feedback') || !(at('feedback') || at('place'));
   if (at('feedback')) $('feedbackBox').open = true;
   $('recentBox').hidden = !(at('recent') || (!ready && !draft && entries.length));
-  if (view.name !== 'recent' && drawnMine) { opened = tracked = doing = null; drawnMine = ''; $('recent').replaceChildren(); }   // next time everything is closed
-  if (!$('recentBox').hidden) showMine(entries, removed, updates);
+  if (view.name !== 'recent' && drawnMine) { opened = tracked = doing = null; older = binOpen = false; drawnMine = ''; $('recent').replaceChildren(); }   // next time everything is closed
+  if (!$('recentBox').hidden) { await loadBin(at('recent')); showMine(entries, removed, updates); }
   if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
   if (at('list')) Places.list();
   if (at('place')) Places.page(view, entries);
@@ -952,27 +1025,80 @@ async function show(now) {
 }
 
 async function remove(e, button) {
-  if (button.textContent !== 'Delete for good') { button.textContent = 'Delete for good'; button.classList.add('danger'); return; }
+  if (button.textContent !== 'Yes, delete') { button.textContent = 'Yes, delete'; button.classList.add('danger'); return; }
   button.closest('details').hidden = true;
   if (e.id === lastSaved) lastSaved = null;
-  await Store.set('gone', [...(await Store.get('gone') || []), e.id]);  // the server is told as soon as there is signal
+  if (opened === e.id) opened = null;
+  // First where it can be brought back from, then away. The server is told as soon as there is signal, and keeps it for a while too.
+  await Store.set('binned', [{ id: e.id, at: local(Date.now()), where: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, what: called(e), entry: await Store.entry(e.id) }, ...(await Store.get('binned') || []).filter(b => b.id !== e.id)]);
+  await Store.set('gone', [...(await Store.get('gone') || []).filter(x => x !== e.id), e.id]);
   await Store.delEntry(e.id);
   await show();
   send();
 }
 
+// ---------- recently deleted ----------
+let bin = [], binOpen = false, binAsked = 0;
+/** What can still be brought back: what was deleted on this phone, and what the server keeps. */
+async function loadBin(asks) {
+  const since = local(Date.now() - 30 * 864e5), own = await Store.get('binned') || [], fresh = own.filter(b => b.at >= since), gone = await Store.get('gone') || [], waits = b => gone.includes(b.id) && b.entry;
+  if (fresh.length < own.length) await Store.set('binned', fresh);
+  if (asks && can.includes('bin') && Date.now() - binAsked > 20000) {
+    binAsked = Date.now();
+    Server.call('deleted').then(async ({ deleted }) => { await Store.set('bin', deleted); await loadBin(); if (view.name === 'recent') refresh(); }).catch(() => { binAsked = 0; });
+  }
+  const theirs = can.includes('bin') ? (await Store.get('bin') || []).filter(b => b.at >= since) : [], all = new Map([...theirs, ...fresh.filter(b => can.includes('bin') || waits(b))].map(b => [b.id, b]));
+  bin = [...all.values()].sort((a, b) => b.at.localeCompare(a.at));
+}
+function binOf(list) {
+  const d = el('details', { className: 'bin', open: binOpen }, el('summary', { textContent: 'Recently deleted' }), el('div', {}, el('p', { textContent: 'They stay here for 30 days.' }), ...list.map(b => el('div', { className: 'was' },
+    el('div', { className: 'what' }, el('b', { textContent: b.what || 'Report' }), el('small', { textContent: [b.where, 'deleted ' + dayName(b.at.slice(0, 10)).replace(/^(Today|Yesterday)$/, x => x.toLowerCase())].filter(Boolean).join(', ') })),
+    el('button', { type: 'button', textContent: 'Bring back', onclick: ev => bringBack(b, ev.target) })))));
+  d.addEventListener('toggle', () => { if (d.isConnected) binOpen = d.open; });
+  return d;
+}
+async function bringBack(b, by) {
+  by.disabled = true;
+  by.textContent = 'Bringing it back';
+  // Under the sender's lock, so it can't tell the server to delete it just now.
+  const early = await navigator.locks.request('send', async () => {
+    const gone = await Store.get('gone') || [];
+    if (!gone.includes(b.id) || !b.entry) return false;
+    await Store.set('gone', gone.filter(x => x !== b.id));   // the server never heard of it
+    return true;
+  });
+  try {
+    let again = early;
+    if (!early) try { await waiting(Server.call('restore', { id: b.id })); } catch (err) { if (err.code !== 'gone' || !b.entry?.photos.every(p => p.blob)) throw err; again = true; }   // it had never reached the farm's log: it is still whole on this phone
+    if (b.entry) await Store.putEntry(again || b.entry.state === 'saved' ? { ...b.entry, touched: Date.now() } : b.entry);
+    await Store.set('binned', (await Store.get('binned') || []).filter(x => x.id !== b.id));
+    await Store.set('bin', (await Store.get('bin') || []).filter(x => x.id !== b.id));
+    await loadBin();
+    say(`Brought back: ${b.what || 'your report'}`);
+    if (!early) { FarmMap.refresh(); await Places.refresh(true); }
+    drawnMine = '';
+    await show();
+    send();
+  } catch (err) { by.disabled = false; by.textContent = err.stop ? err.message : 'No answer. This needs signal.'; }
+}
+
 // ---------- phones that are connected, for the owner only ----------
-async function showPhones() {
+async function showPhones(now) {
   if (!$('phones').childElementCount) $('phones').textContent = 'Getting the list.';
   try {
-    const { phones } = await Server.call('phones');
+    if (!now) Store.get('phones').then(old => { if (old && !$('phones').childElementCount) drawPhones(old); });   // as it was last time, until the answer is there
+    const { phones } = await waiting(Server.call('phones'));
+    await Store.set('phones', phones);
+    drawPhones(phones);
+  } catch (err) { if (!$('phones').childElementCount) $('phones').textContent = err.stop ? err.message : 'This needs signal.'; }
+}
+function drawPhones(phones) {
     $('phones').replaceChildren(...phones.map(x => el('details', {}, el('summary', { textContent: [x.who, x.kind].filter(Boolean).join(', ') + (x.mine ? ' (this one)' : '') }),
       el('p', { textContent: x.at > 1e6 ? `Connected ${day(new Date(x.at))}` : 'Connected' }),
       ...(x.mine ? [] : [el('button', { type: 'button', textContent: 'Cut off this phone', onclick: async e => {
         if (e.target.textContent !== 'Yes, cut it off') { e.target.textContent = 'Yes, cut it off'; e.target.classList.add('danger'); return; }
-        try { await Server.call('cut', { id: x.id }); await showPhones(); } catch (err) { e.target.textContent = err.stop ? err.message : 'No answer. Try again.'; }
+        try { await Server.call('cut', { id: x.id }); await showPhones(true); } catch (err) { e.target.textContent = err.stop ? err.message : 'No answer. Try again.'; }
       } })]))));
-  } catch (err) { $('phones').textContent = err.stop ? err.message : 'This needs signal.'; }
 }
 const kindOfPhone = () => /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
 
@@ -999,7 +1125,7 @@ const begin = () => beginning ||= (async () => {
   const link = await Store.get('link');
   if (!link) return;
   try {
-    const out = await Server.call(link.connected ? 'places' : 'connect', link.connected ? {} : { code: link.code, kind: kindOfPhone() }, 45000);
+    const out = await (places.length ? x => x : waiting)(Server.call(link.connected ? 'places' : 'connect', link.connected ? {} : { code: link.code, kind: kindOfPhone() }, 45000));
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
     if (can.includes('report') && localStorage.getItem('copied') !== day(new Date())) Server.call('backup', {}, 120000).then(() => localStorage.setItem('copied', day(new Date())), () => {});   // the first phone of the day has the sheets copied
@@ -1027,8 +1153,11 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
     draft = known(draft);
   }
   await Places.load();
+  if (history.state?.photo) { delete view.photo; left = true; history.back(); }   // the page was opened again while a picture filled the screen
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
+  waits--;                                                 // open
+  if (!waits) bar();
   await takeShared();
   navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).then(r => { newest = r; }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
