@@ -1,7 +1,7 @@
 // The list of places, and one page that looks the same for every place and every room:
 // Report, rooms, open jobs, finished jobs, the log, plans.
 const Places = (() => {
-  const SHOWN = 3;             // open jobs shown before "Show all"
+  const SHOWN = 6;             // open jobs shown before "Show all"
   const GROUPS = [['Buildings', ['Building']], ['Whole areas', ['Area']], ['Paddocks and fields', ['Paddock', 'Field', 'Garden', 'Arena']], ['Roads, water and the rest', null]];
   let work = { jobs: [], log: [], rooms: [], plans: {}, things: [] }, got = 0, asking = null, drawn = '';
 
@@ -26,7 +26,6 @@ const Places = (() => {
   /** The place that stands for its whole area, such as a building. It shows the jobs of all its rooms. */
   const whole = p => places.find(q => q.area === p.area && q.sub === 'General' && !['Water', 'Utility'].includes(q.type)) === p;
   const jobsAt = (p, room) => work.jobs.filter(j => j.area === p.area && (room ? j.sub === room : whole(p) || (p.sub !== 'General' && j.sub === p.sub)));
-  const rank = j => (j.status === 'Idea / Someday' ? 10 : 0) + (j.status === 'In progress' ? 0 : 1) + ({ High: 0, Medium: 2, Low: 4 }[j.rank] ?? 2);
   const isOpen = j => j.status !== 'Done';
 
   function list() {
@@ -73,7 +72,7 @@ const Places = (() => {
   async function apply({ id, status, note, at }) {
     const j = jobFor(id), h = (work.history ||= {})[id] ||= [], when = local(at);
     if (note) h.push([when, '', 'Update', '', note]);
-    if (status && j) { h.push([when, '', 'Status', j.status, status]); j.status = status; }
+    if (status && j) { h.push([when, '', 'Status', j.status, status]); j.status = status; j.ended = status === 'Done' ? j.ended || [when.slice(0, 10), ''] : null; }
     drawn = '';
     await Store.set('work', work);
   }
@@ -83,8 +82,8 @@ const Places = (() => {
   let marking = 0;
   /** Shows it done at once and tells the server meanwhile. Without an answer it goes back, and says so. */
   async function mark(j) {
-    const was = j.status, done = isOpen(j), find = () => work.jobs.find(x => x.key === j.key) || j;
-    const put = (status, trouble = '') => { Object.assign(find(), { status, trouble }); drawn = ''; return show(); };
+    const was = j.status, ended = j.ended, done = isOpen(j), find = () => work.jobs.find(x => x.key === j.key) || j;
+    const put = (status, trouble = '') => { Object.assign(find(), { status, trouble, ended: status === 'Done' ? ended || [day(new Date()), ''] : null }); drawn = ''; return show(); };
     marking++;
     put(done ? 'Done' : 'In progress');
     try { await put((await Server.call('done', { job: j.key, done })).status); }
@@ -95,19 +94,34 @@ const Places = (() => {
     return find().trouble;
   }
 
-  /** What happened to a reported job, and a way to say how it is coming along. */
-  function tracks(entry, j) {
-    const l = /^[0-9a-f]{8}$/.test(entry || '') && work.log.find(l => l.id === entry);
-    if (!l) return [];
-    const e = { ...fromLog(l), status: j.status, rank: j.rank };
-    return [historyOf(e), ...updateOf(e)];
+  // ---------- the jobs of a place, sorted and shown like My reports ----------
+  const WAYS = { rank: 'By urgency', date: 'By date', room: 'By room', last: 'By latest change' };
+  const how = { by: WAYS[localStorage.getItem('sortPlace')] ? localStorage.getItem('sortPlace') : 'rank' };   // urgency first: most jobs came on the same day
+  let bar = null, seen = null;
+  /** The jobs start with the open ones, all closed, on each new page. */
+  const fresh = () => Object.assign(how, { only: 'open', older: false, whole: false, up: [] });
+  function choose(change) {
+    document.activeElement?.blur?.();
+    hold(bar, () => { Object.assign(how, change); drawn = ''; page(...seen); });
   }
-  function job(j, room) {
-    const entry = (j.notes.match(/Farm Log ([\w-]+\d|[0-9a-f]{8})\b/) || [])[1];
-    return fold('job' + j.key, (room || j.sub === 'General' || !j.sub ? '' : j.sub + ': ') + j.what,
-      ...line([j.status, isOpen(j) && j.rank ? j.rank : '', j.due ? 'due ' + j.due : ''].filter(Boolean).join(', ')), ...line(j.notes),
-      ...(entry ? photosButton(entry) : []), ...tracks(entry, j),
-      el('button', { type: 'button', textContent: isOpen(j) ? 'Mark done' : 'Open again', onclick: () => mark(j) }), ...(j.trouble ? [el('p', { role: 'status', textContent: j.trouble })] : []));
+  function sorts(room) {
+    bar ||= el('div', { className: 'sorts' }, el('select', { ariaLabel: 'Sort', onchange: e => { localStorage.setItem('sortPlace', e.target.value); choose({ by: e.target.value, up: [] }); } }, ...Object.keys(WAYS).map(k => el('option', { value: k, textContent: WAYS[k] }))),
+      el('div', { className: 'onlyBy', role: 'group', ariaLabel: 'Open or finished' }, ...Object.keys(ONLY).map(k => button(ONLY[k], () => choose({ only: k, older: false, whole: false, up: [] })))));
+    const [pick, only] = bar.children, by = room && how.by === 'room' ? 'rank' : how.by;
+    pick.querySelector('[value=room]').hidden = pick.querySelector('[value=room]').disabled = !!room;
+    pick.value = by;
+    [...only.children].forEach((b, i) => { b.ariaPressed = String(Object.keys(ONLY)[i] === how.only); });
+    return by;
+  }
+  function jobList(jobs, room) {
+    if (!jobs.length) return line('Nothing open here.');
+    const by = sorts(room), old = day(new Date(Date.now() - RECENT * 864e5)), some = jobs.filter(j => how.only === 'all' || isOpen(j) === (how.only === 'open'));
+    const list = some.filter(j => how.only !== 'done' || how.older || j.ended && j.ended[0] >= old).map(asReport), here = { by, room, only: how.only, open: id => how.up.includes(id), keep: (id, on) => { how.up = flip(how.up, id, on); } };
+    const rows = grouped(list, how.only === 'done' && (by === 'date' || by === 'last') ? 'end' : by, e => jobRow(e, here)), cut = how.only === 'open' && !how.whole && list.length > SHOWN + 2;
+    if (cut) { let n = 0; rows.splice(rows.findIndex(r => r.tagName === 'DETAILS' && ++n > SHOWN)); if (rows.at(-1).tagName === 'H2') rows.pop(); }
+    return [el('div', { className: 'jobs' }, bar, ...rows,
+      ...(list.length ? [] : line(how.only === 'open' ? 'Nothing open here.' : some.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.')),
+      ...(cut ? [button('Show all open', () => choose({ whole: true }), { className: 'quiet' })] : how.only === 'done' && list.length < some.length ? [button('Show older', () => choose({ older: true }), { className: 'quiet' })] : []))];
   }
 
   // ---------- the drawing of the rooms ----------
@@ -177,9 +191,10 @@ const Places = (() => {
     const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
     drawn = now;
     box.dataset.at = id + '/' + (room || '');
+    seen = [{ place: id, room }, entries];
+    if (!same) fresh();
 
-    const jobs = jobsAt(p, room).sort((a, b) => rank(a) - rank(b)), open = jobs.filter(isOpen), done = jobs.filter(j => !isOpen(j));
-    const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
+        const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
     const log = work.log.filter(l => room ? l.place === id && (l.note.replace(LEAD, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
@@ -189,11 +204,8 @@ const Places = (() => {
       ...(room ? line(p.name) : []),
       el('button', { className: 'main', type: 'button', textContent: 'New report', onclick: e => ask(e.currentTarget, () => ({ place: id, rooms: room ? [room] : [] })) }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
-      ...(open.length ? [] : line('Nothing open here')),
-      ...open.slice(0, SHOWN).map(j => { const d = job(j, room); d.className = 'todo'; return d; }),
-      ...(open.length > SHOWN ? [fold('more', 'Show all open', ...open.slice(SHOWN).map(j => job(j, room)))] : []),
+      ...jobList(jobsAt(p, room), room),
       ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
-      ...(done.length ? [fold('done', 'Finished', ...done.map(j => job(j, room)))] : []),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
       ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [k, t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),

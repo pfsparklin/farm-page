@@ -26,7 +26,7 @@ textarea { resize: vertical; }
 #version { margin: 0; padding: .5rem 1rem; font-size: .75rem; color: var(--soft); }
 summary { list-style-position: inside; }
 #recent { display: grid; gap: .5rem; padding-top: .5rem; }
-#recent .mine > div { padding: .25rem .25rem .9rem; display: grid; gap: .5rem; }
+.mine > div, #placeBox .mine > div { padding: .25rem .25rem .9rem; display: grid; gap: .5rem; }
 #recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }
 #map { background: var(--mapBack); z-index: 0; font: inherit; }
@@ -88,12 +88,13 @@ summary > span { color: var(--soft); flex: 0 100 auto; overflow-wrap: break-word
 summary b { flex: 1 1 auto; text-align: right; font: 700 1rem/1.25 var(--text); }
 summary .auto { color: var(--auto); }
 details > :not(summary) { margin-bottom: .75rem; }
-details details summary, .todo summary { font: 500 1rem/1.3 var(--text); }
+details details summary { font: 500 1rem/1.3 var(--text); }
 #home, #placeBox, #draft { gap: 0; }
 #placeBox .main, .saves { margin: .75rem 0 .25rem; }
 #placeBox .plan { border-radius: 0; width: calc(100% + 2rem); margin: 0 -1rem .75rem; padding: .25rem 1rem; }
 #placeBox > p { color: var(--soft); padding: .6rem .25rem; }
-.todo { border-left: 6px solid var(--busy); padding-left: .5rem; }
+.jobs { margin: .6rem 0 1.25rem; }
+.jobs > p { padding: .6rem .25rem; color: var(--soft); }
 .words { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: 0 1rem; }
 .words button { border: 0; border-radius: 0; background: none; text-align: left; padding: .4rem .25rem; font-size: 1rem; line-height: 1.2; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 #discard, #cancel, #skip { border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; padding: .4rem .25rem; }
@@ -234,17 +235,17 @@ body:not(.full) #home { display: none; }
 #spotMap .inner span { color: var(--mapInk); font-size: 11px; text-shadow: none; }
 .danger { background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
 /* My reports: how they are sorted, each in two lines, and what happened to it. */
-#sorts { padding: 0 .25rem; display: flex; flex-wrap: wrap; gap: .4rem; }
-#sorts > * { flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; min-height: 38px; padding: .15rem .55rem; font-size: .85rem; line-height: 1.2; field-sizing: content; }
+.sorts { padding: 0 .25rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+.sorts > * { flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; min-height: 38px; padding: .15rem .55rem; font-size: .85rem; line-height: 1.2; field-sizing: content; }
 #recent { gap: 0; padding: 0; }
-#recent > h2 { margin: 1rem .25rem .1rem; }
-#recent > h2:first-child { margin-top: .4rem; }
+#recent > h2, .jobs > h2 { margin: 1rem .25rem .1rem; }
+#recent > h2:first-child, .sorts + h2 { margin-top: .4rem; }
 .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .what b { display: block; text-align: left; font: 700 1.05rem/1.25 var(--head); }
 .what small { display: block; color: var(--soft); font: 400 .85rem/1.3 var(--text); }
-#recent dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem .9rem; margin: 0; }
-#recent dt { color: var(--soft); }
-#recent dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mine dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem .9rem; margin: 0; }
+.mine dt { color: var(--soft); }
+.mine dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .track { border: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 #recent .track > summary, .track > summary { padding-left: 0; padding-right: 0; }
 .track ol { list-style: none; margin: 0; padding: 0 0 .5rem; display: grid; gap: .5rem; }
@@ -341,11 +342,11 @@ body:not(.full) #home { display: none; }
 @starting-style { #bar.on { opacity: 0; } #bar.on i { width: 0; } }
 @media (prefers-color-scheme: dark) { #bar i { background: var(--auto); } }
 /* Which reports: three words in one bar, always in the same place. */
-#sorts #onlyBy { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 40px; padding: 0; border: 1.5px solid var(--line); border-radius: .4rem; overflow: hidden; }
-#onlyBy button { border: 0; border-radius: 0; background: none; min-height: 40px; padding: .15rem .2rem; font-weight: 600; font-size: .95rem; overflow-wrap: normal; }
-#onlyBy button + button { border-left: 1px solid var(--rule); }
-#onlyBy button[aria-pressed=true] { background: var(--go); color: var(--goInk); }
-#onlyBy button:focus-visible { outline-offset: -3px; }
+.sorts .onlyBy { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 40px; padding: 0; border: 1.5px solid var(--line); border-radius: .4rem; overflow: hidden; }
+.onlyBy button { border: 0; border-radius: 0; background: none; min-height: 40px; padding: .15rem .2rem; font-weight: 600; font-size: .95rem; overflow-wrap: normal; }
+.onlyBy button + button { border-left: 1px solid var(--rule); }
+.onlyBy button[aria-pressed=true] { background: var(--go); color: var(--goInk); }
+.onlyBy button:focus-visible { outline-offset: -3px; }
 /* What was deleted and can come back. */
 .bin { margin-top: 1.5rem; }
 .bin > summary { color: var(--soft); }

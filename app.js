@@ -892,10 +892,32 @@ function endOf(e) {
 function finishedOf(mine) {
   if (!can.includes('finished')) return [];
   const own = new Set(mine.map(e => e.id));
-  return Places.finishedJobs().filter(j => !own.has((j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1])).map(j => {
-    const place = Places.placeOf(j);
-    return { id: 'job ' + j.key, job: j, place: place?.id || j.area, room: j.sub !== 'General' && j.sub !== place?.sub ? j.sub : '', status: 'Done', rank: j.rank, kind: 'Problem', note: j.what, report: 'blank', ended: j.ended, photos: [], at: j.ended ? new Date(j.ended[0] + 'T12:00').getTime() : 0, state: 'saved' };
+  return Places.finishedJobs().filter(j => !own.has((j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1])).map(asReport);
+}
+/** The rows of a list in the order that was picked, with a heading over each group. */
+function grouped(list, by, row) {
+  const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0, end = e => e.ended?.[0] || '', on = k => k ? dayName(k) : 'Day not known';
+  const step = e => ['In progress', 'Not started', 'Waiting', 'Idea / Someday', 'Done'].indexOf(e.status), urgent = e => (n => n < 0 ? 9 : n)(RANKS.indexOf(e.status && e.rank));
+  const [key, title, order] = {
+    end: [end, on, (a, b) => end(b).localeCompare(end(a)) || byTime(a, b)],
+    date: [e => e.date, on, (a, b) => b.date.localeCompare(a.date) || byTime(a, b)],
+    last: [e => e.last.slice(0, 10), on, (a, b) => b.last.localeCompare(a.last) || byTime(a, b)],
+    rank: [e => e.status ? e.rank : '', k => k || 'Only for the record', (a, b) => urgent(a) - urgent(b) || (a.job && b.job ? step(a) - step(b) : done(a) - done(b)) || byTime(a, b)],
+    place: [e => placeName(e.place), k => k, (a, b) => placeName(a.place).localeCompare(placeName(b.place), undefined, { numeric: true }) || done(a) - done(b) || byTime(a, b)],
+    room: [e => e.room, k => k || 'No room given', (a, b) => !a.room - !b.room || a.room.localeCompare(b.room, undefined, { numeric: true }) || done(a) - done(b) || urgent(a) - urgent(b) || byTime(a, b)],
+  }[by];
+  let head = null;
+  return list.sort(order).flatMap(e => {
+    const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
+    head = k;
+    return [...out, row(e)];
   });
+}
+/** A job of the Task Tracker in the shape of a report. */
+function asReport(j) {
+  const place = Places.placeOf(j), entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], added = new Date(/^\d{4}-\d\d-\d\d$/.test(j.added) ? j.added + 'T12:00' : j.added), date = isNaN(added) ? '' : day(added);
+  return { id: 'job ' + j.key, job: j, entry, place: place?.id || j.area, room: j.sub !== 'General' && j.sub !== place?.sub ? j.sub : '', status: j.status, rank: j.rank, kind: 'Problem', note: j.what, report: 'blank', ended: j.ended, photos: [], state: 'saved',
+    date, last: [date, ...Places.history(entry).map(x => x[0])].sort().at(-1), at: j.ended || date ? new Date((j.ended ? j.ended[0] : date) + 'T12:00').getTime() : 0 };
 }
 function showMine(entries, gone, updates) {
   const box = $('recent'), all = mineOf(entries, gone), which = kinds === 'record' ? 'all' : only, others = finishedOf(all);   // a record is never open or finished
@@ -908,38 +930,29 @@ function showMine(entries, gone, updates) {
   const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
   drawnMine = now;
-  const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0, end = e => e.ended?.[0] || '';
-  const [key, title, order] = {
-    end: [end, k => k ? dayName(k) : 'Day not known', (a, b) => end(b).localeCompare(end(a)) || byTime(a, b)],
-    date: [e => e.date, dayName, (a, b) => b.date.localeCompare(a.date) || byTime(a, b)],
-    last: [e => e.last.slice(0, 10), dayName, (a, b) => b.last.localeCompare(a.last) || byTime(a, b)],
-    rank: [e => e.status ? e.rank : '', k => k || 'Only for the record', (a, b) => (e => e < 0 ? 9 : e)(RANKS.indexOf(a.status && a.rank)) - (e => e < 0 ? 9 : e)(RANKS.indexOf(b.status && b.rank)) || done(a) - done(b) || byTime(a, b)],
-    place: [e => placeName(e.place), k => k, (a, b) => placeName(a.place).localeCompare(placeName(b.place), undefined, { numeric: true }) || done(a) - done(b) || byTime(a, b)],
-  }[which === 'done' && (sorting === 'date' || sorting === 'last') ? 'end' : sorting];
-  let head = null;
-  box.replaceChildren(...shown.sort(order).flatMap(e => {
-    const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
-    head = k;
-    return [...out, e.job ? jobRow(e) : mineRow(e, updates.filter(u => u.id === e.id), which === 'done')];
-  }), ...(shown.length ? [] : [el('p', { textContent: which === 'open' ? 'Nothing open.' : which === 'done' ? ended.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]),
+  box.replaceChildren(...grouped(shown, which === 'done' && (sorting === 'date' || sorting === 'last') ? 'end' : sorting, e => e.job ? jobRow(e) : mineRow(e, updates.filter(u => u.id === e.id), which === 'done')), ...(shown.length ? [] : [el('p', { textContent: which === 'open' ? 'Nothing open.' : which === 'done' ? ended.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]),
     ...(shown.length < ended.length ? [button('Show older', () => { older = true; refresh(); }, { className: 'quiet' })] : []),
     ...(bin.length ? [binOf(bin)] : []));
 }
-/** One finished job of the farm, reported by somebody else or written in the Task Tracker. */
-function jobRow(e) {
-  const j = e.job, where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
-  const entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim();
-  const [on, who] = e.ended || [];
-  const d = el('details', { className: 'mine', open: opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? '' : on && whenOf(on), who].filter(Boolean).join(', ') }))));
+/** One job of the farm: a finished one among the reports, or any one on the page of its place, which tells how that page is sorted and what is open there. */
+function jobRow(e, here) {
+  const j = e.job, entry = e.entry, by = here ? here.by : sorting, done = e.status === 'Done', where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
+  const notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim(), [on, who] = e.ended || [], dated = by === 'date' || by === 'last';
+  const small = here ? [!here.room && by !== 'room' && e.room, !done && by !== 'rank' && e.rank, !(here.only === 'done') && e.status !== 'Not started' && e.status, !done && j.due && 'due ' + j.due, done && !(dated && here.only === 'done') && on && whenOf(on), done && who]
+    : [by === 'place' ? e.room : where, !dated && on && whenOf(on), who];
+  const d = el('details', { className: 'mine', open: here ? here.open(e.id) : opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small.filter(Boolean).join(', ') }))));
+  const reported = entry && Places.log().some(l => l.id === entry), past = entry && (here ? reported : Places.history(entry).length) ? e.past ||= { ...e, id: entry, logged: true, on: Places.history(entry)[0]?.[0] || e.date } : null;
   const look = () => {
     if (d.childElementCount > 1) return;
-    d.append(el('div', {}, el('dl', {}, ...fact('What', j.what.length > 60 && j.what), ...fact('Where', where), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
-      ...(entry ? Places.photosOf(entry) : []), ...(entry && Places.history(entry).length ? [historyOf(e.past ||= { ...e, id: entry, on: Places.history(entry)[0][0] })] : []),
-      el('button', { type: 'button', textContent: 'Open again', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no) say(no); } })));
+    d.append(el('div', {}, el('dl', {}, ...fact('What', j.what.length > 60 && j.what), ...fact('Where', where), ...(here ? [...fact('How urgent', e.rank), ...fact('Status', e.status), ...fact('Due', j.due)] : []), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
+      ...(entry ? Places.photosOf(entry) : []), ...(past ? [historyOf(past), ...(here ? updateOf(past) : [])] : []),
+      el('div', { className: 'acts' }, el('button', { type: 'button', textContent: done ? 'Open again' : 'Mark done', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no && !here) say(no); } }),
+        ...(here && ownReport(entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: ev => editPin({ entry, lat: null }, ev.target) })] : [])),
+      ...(here && j.trouble ? [el('p', { role: 'status', textContent: j.trouble })] : [])));
   };
   if (d.open) look();
-  d.dataset.id = e.id;
-  d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) look(); opened = flip(opened, e.id, d.open); });
+  d.dataset.id = d.dataset.key = e.id;
+  d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) look(); if (here) here.keep(e.id, d.open); else opened = flip(opened, e.id, d.open); });
   return d;
 }
 /** What is open stays open until it is tapped again: another one shutting by itself would push the page around. */
