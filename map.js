@@ -588,7 +588,7 @@ const FarmMap = (() => {
       taken.push(around(q, number ? w : 9, 12));
       const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t);
       const flag = !need && list.some(needs), wide = number ? Math.max(40, w * 2) : 40, team = GROUPS[about(t.type).group];
-      const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : about(all[0].type).color)}">${k ? GROUPS[k].sign : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
+      const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : all.every(needs) ? NEED : about(all[0].type).color)}">${k ? GROUPS[k].sign : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
         : `<b ${team ? 'class="sign" ' : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
       const at = own.length ? fromPoint(q) : g.at;
       if (!p) {
@@ -998,6 +998,17 @@ const FarmMap = (() => {
     card.addEventListener('touchcancel', letGo);
   }
 
+  /** Something breaks, or something new is put in: a report that starts at this pin, with its place, room and spot. What is private stays out of it. */
+  function again(t, group, says, words = '') {
+    const place = homeOf(t)?.id;
+    if (!place || !can.includes('report') || ['Outlet', 'Breaker panel'].includes(t.type)) return [];
+    return [el('button', { type: 'button', textContent: says, onclick: () => {
+      show(null);
+      newReport(plainOf(group), { place, rooms: Places.roomsOf(place).includes(t.sub) ? [t.sub] : [], ...(t.lat !== null && can.includes('spot') && { tap: { lat: t.lat, lng: t.lng } }), note: words, given: words, choose: group === 'Record' });
+    } })];
+  }
+  const broken = t => t.type === 'Problem' ? [] : again(t, 'Problem', 'Report a problem', /^FE-/.test(t.id) ? `Fire extinguisher ${t.id}: ` : `The ${t.type[0].toLowerCase()}${t.type.slice(1)}: `);
+
   /** Closing the job of a pin: the pin leaves the map, and for a moment one tap brings it back. */
   function finish(t) {
     const job = Places.jobOf(t.entry);
@@ -1006,8 +1017,8 @@ const FarmMap = (() => {
       const wait = Places.mark(job);
       show(null);
       const back = el('button', { type: 'button', textContent: 'Undo', onclick: async () => { $('pin').replaceChildren(); const no = await Places.mark({ ...job, status: 'Done' }); say(no || ''); draw(); } });
-      $('pin').replaceChildren(el('h2', { textContent: 'Done' }), ...line('', t.spot || whereOf(t)), back, closer());
-      setTimeout(() => { if (back.isConnected) $('pin').replaceChildren(); }, 10000);
+      $('pin').replaceChildren(el('h2', { textContent: 'Done' }), ...line('', t.spot || whereOf(t)), back, ...again(t, 'Record', 'Add a record'), closer());
+      setTimeout(() => { if (back.isConnected) $('pin').replaceChildren(); }, 15000);
       const no = await wait;
       if (no) { if (back.isConnected) $('pin').replaceChildren(); say(no); setTimeout(() => { if ($('mapSays').textContent === no) say(''); }, 8000); }
       draw();
@@ -1024,7 +1035,7 @@ const FarmMap = (() => {
     peeked = null;
     $('pin').classList.remove('card');
     $('pin').replaceChildren(...(t ? [title(t), ...line('', whereOf(t)), ...line('', t.spot), ...(wrong(t) ? line('Status', t.status) : []),
-      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : []), el('button', { type: 'button', textContent: 'More', onclick: () => card(t) }), closer()] : []));
+      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), el('button', { type: 'button', textContent: 'More', onclick: () => card(t) }), closer()] : []));
     draw();
     if (t) reveal(where(t).at);
   }
@@ -1101,7 +1112,7 @@ const FarmMap = (() => {
     $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
       ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
-      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : []), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
+      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
     $('pin').scrollTop = 0;
     reveal(where(t).at);
   }

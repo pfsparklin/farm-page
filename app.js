@@ -431,7 +431,7 @@ function written() {
   const [first = '', ...more] = [...rooms].sort((a, b) => known.includes(b) - known.includes(a));
   const room = known.includes(first) ? first : '', also = [...more, ...(draft.also || []).map(placeName)];
   const { name, kind, plain } = REPORTS[draft.report], type = kind === 'Problem' && !plain ? name : '';   // the job says what type it is
-  const text = [type, first && !room ? first : '', draft.note.trim()].filter(Boolean).join(': ');
+  const text = [type, first && !room ? first : '', draft.note.trim().replace(/:$/, draft.given ? '' : ':')].filter(Boolean).join(': ');
   return { room, note: [text.replace(/([^.!?:])$/, also.length ? '$1.' : '$1'), also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
 }
 /** The words of a saved report as they were typed, without the type, room and other places that went in front of and behind them. */
@@ -463,7 +463,7 @@ function changed() {
     (!same('tap') || ((moved || !same('kind')) && PINNED.includes(b.kind))) && 'pin'].filter(Boolean);
 }
 /** Whether closing this report would lose something. */
-const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !!draft.note.trim();
+const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !['', (draft.given || '').trim()].includes(draft.note.trim());
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.startsWith('Add a')) say(''); };
 
 const plainOf = group => usable(group).find(k => REPORTS[k].plain);
@@ -507,7 +507,7 @@ async function keep(fixed) {
     await waiting(shrinking);
     if (!draft) return;
     if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
-    if (!draft.photos.length && !(can.includes('report') && draft.note.trim())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
+    if (!draft.photos.length && !(can.includes('report') && draft.note.trim() && worth())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
     if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
     const words = written(), here = !draft.edit && freshSpot(), ok = here && here.acc <= GOOD_FIX;
     // Something to fix, an outlet or a shutoff gets a pin even when nobody tapped the map: in its room, or where the phone is.
@@ -986,7 +986,7 @@ async function show(now) {
     showSnap();
   } else if (draft) {
     showShots(); showPlaces(); showKinds();
-    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = $('rankBox').open = false; $('draft').style.paddingBottom = ''; }
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = !!draft.choose; $('rankBox').open = false; $('draft').style.paddingBottom = ''; }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('status').textContent = note;
   } else {
