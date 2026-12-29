@@ -737,7 +737,11 @@ function mineOf(entries, gone = []) {
     return { ...e, status: job?.status || (e.kind === 'Problem' ? e.fixed ? 'Done' : 'Not started' : ''), rank: job?.rank || e.rank, last: [e.on, ...h.map(x => x[0])].sort().at(-1) };
   });
 }
-const quote = t => t ? `"${t}"` : 'nothing';
+/** The kind that was put in front of the words, and the words. */
+const split = t => {
+  const name = Object.values(REPORTS).filter(r => !r.plain).map(r => r.name).find(n => t === n || t.startsWith(n + ': ')) || '';
+  return [name, (name ? t.slice(name.length + 2) : t).trim().replace(/\n\s*\n/g, '\n')];
+};
 /** What happened, in words. */
 const SAYS = {
   Reported: (a, b) => b === 'fixed' ? 'Reported, already fixed' : 'Reported',
@@ -745,7 +749,10 @@ const SAYS = {
   Photo: () => 'Photo added',
   Update: (a, b) => `Note: ${b}`,
   Status: (a, b) => `Marked ${b.toLowerCase()}`,
-  Note: (a, b) => `Text changed from ${quote(a)} to ${quote(b)}`,
+  Note: (a, b) => {                                        // only the new words; the old ones stay in the sheet
+    const [k, t] = split(a), [kind, text] = split(b);
+    return t === text && k !== kind ? `Kind changed to ${kind || 'something else'}` : text ? `Text changed to "${text}"` : 'Text removed';
+  },
   Where: (a, b) => `Place changed from ${a} to ${b}`,
   Kind: (a, b) => `Kind changed from ${a} to ${b}`,
   'How urgent': (a, b) => `Urgency changed from ${a} to ${b}`,
