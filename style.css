@@ -1,6 +1,6 @@
-:root { color-scheme: light dark; --bg:#fff; --box:#fff; --line:#14241f; --ink:#14241f; --soft:#46534e; --go:#2c7a3f; --auto:#2c7a3f; --goInk:#fff; --red:#b3261e; --mapInk:#1d1b18; --mapHalo:#fff; --mapSoft:#4a5e3e; --mapBack:#e6eedd; --busy:#ffc93c; --blue:#1f6fa8; --rule:#14241f; --head:system-ui,sans-serif; --text:system-ui,sans-serif; --grass:#dcebcd; --field:#cfe3bb; --edge:#93b27c; --garden:#b5d59b; --water:#a9d3ec; --shore:#5b9cc4; --lot:#ece9df; --road:#fff; --roof:#b3261e; --roofEdge:#6e130e; --camPen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11V8h-4l-2-3H9L7 8H3v12h8'/%3E%3Cpath d='M14.5 13a3.4 3.4 0 1 0-4.2 4'/%3E%3Cpath d='M15 24.5l.7-3.4 7.6-7.6 2.7 2.7-7.6 7.6z'/%3E%3C/svg%3E"); --cam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h4l2-3h6l2 3h4v11H3z'/%3E%3Ccircle cx='12' cy='13' r='3.6'/%3E%3C/svg%3E"); }
+:root { color-scheme: light dark; --bg:#fff; --box:#fff; --line:#14241f; --ink:#14241f; --soft:#46534e; --go:#2c7a3f; --auto:#2c7a3f; --goInk:#fff; --red:#b3261e; --mapInk:#1d1b18; --mapHalo:#fff; --mapSoft:#4a5e3e; --mapBack:#e6eedd; --busy:#ffc93c; --blue:#1f6fa8; --rule:#14241f; --head:system-ui,sans-serif; --text:system-ui,sans-serif; --grass:#dcebcd; --field:#cfe3bb; --edge:#93b27c; --garden:#b5d59b; --water:#a9d3ec; --shore:#5b9cc4; --lot:#ece9df; --road:#fff; --roof:#b3261e; --roofEdge:#6e130e; --door:#b4622d; --camPen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11V8h-4l-2-3H9L7 8H3v12h8'/%3E%3Cpath d='M14.5 13a3.4 3.4 0 1 0-4.2 4'/%3E%3Cpath d='M15 24.5l.7-3.4 7.6-7.6 2.7 2.7-7.6 7.6z'/%3E%3C/svg%3E"); --cam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h4l2-3h6l2 3h4v11H3z'/%3E%3Ccircle cx='12' cy='13' r='3.6'/%3E%3C/svg%3E"); }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#121816; --box:#1b2421; --line:#c9d6cf; --ink:#eef4f0; --soft:#a9b8b1; --go:#2a7d41; --auto:#7ccf92; --goInk:#fff; --red:#e2685c; --busy:#e0a92e; --blue:#7cc0ea; --rule:#55655d; --grass:#1d2b20; --field:#26392a; --edge:#4a6650; --garden:#355238; --water:#2c5a78; --shore:#5b9cc4; --lot:#3a4039; --road:#8c958c; --roof:#d9584b; --roofEdge:#ffd9d2; --mapInk:#f3f6f1; --mapHalo:#0e1411; --mapSoft:#a9c39a; --mapBack:#18221b; }
+  :root { --bg:#121816; --box:#1b2421; --line:#c9d6cf; --ink:#eef4f0; --soft:#a9b8b1; --go:#2a7d41; --auto:#7ccf92; --goInk:#fff; --red:#e2685c; --busy:#e0a92e; --blue:#7cc0ea; --rule:#55655d; --grass:#1d2b20; --field:#26392a; --edge:#4a6650; --garden:#355238; --water:#2c5a78; --shore:#5b9cc4; --lot:#3a4039; --road:#8c958c; --roof:#d9584b; --roofEdge:#ffd9d2; --door:#e0a15a; --mapInk:#f3f6f1; --mapHalo:#0e1411; --mapSoft:#a9c39a; --mapBack:#18221b; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -72,9 +72,13 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 .plan g { cursor: pointer; }
 .plan rect { fill: var(--box); }
 .plan path { fill: none; stroke: var(--ink); stroke-width: .35; stroke-linecap: square; pointer-events: none; }
+.plan .door { stroke: var(--door); stroke-width: 1.1; stroke-linecap: butt; }
 .plan .busy rect { fill: var(--busy); }
 .plan .busy text { fill: #1d1b18; }
 .plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
+.plan text { stroke: var(--box); stroke-width: .7; stroke-linejoin: round; paint-order: stroke; }   /* a loose wall stops at the name */
+.plan .busy text { stroke: var(--busy); }
+.plan .yard:not(.busy) text { stroke: none; }
 .plan .yard:not(.busy) rect { fill: transparent; }
 .plan .yard:not(.busy) path { stroke-dasharray: 1 .8; stroke-linecap: butt; }
 .plan g:focus-visible { outline: none; }

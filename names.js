@@ -95,4 +95,13 @@ function wallsOf(boxes, near, doors = [], reach = .35) {
     return left.map(([p, q]) => level ? [[p, at], [q, at]] : [[at, p], [at, q]]);
   });
 }
-if (typeof module !== 'undefined') module.exports = Object.assign(layNames, { wallsOf });
+/** Where a door leaf goes: on the wall that wallsOf opened for it, not a hand's breadth beside it. A door in none of these walls is left out. */
+function leavesOf(boxes, doors, reach = .35) {
+  return doors.flatMap(([[x1, y1], [x2, y2]]) => {
+    const flat = Math.abs(x2 - x1) > Math.abs(y2 - y1), at = flat ? (y1 + y2) / 2 : (x1 + x2) / 2, [p, q] = flat ? [x1, x2] : [y1, y2];
+    const wall = boxes.flatMap(([x, y, w, h]) => flat ? [[y, x, x + w], [y + h, x, x + w]] : [[x, y, y + h], [x + w, y, y + h]])
+      .filter(([a, f, t]) => Math.abs(a - at) < reach && Math.min(Math.max(p, q), t) - Math.max(Math.min(p, q), f) > .3).sort((a, b) => Math.abs(a[0] - at) - Math.abs(b[0] - at))[0];
+    return wall ? [flat ? [[p, wall[0]], [q, wall[0]]] : [[wall[0], p], [wall[0], q]]] : [];
+  });
+}
+if (typeof module !== 'undefined') module.exports = Object.assign(layNames, { wallsOf, leavesOf });

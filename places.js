@@ -153,12 +153,14 @@ const Places = (() => {
         const one = name.length * .58, words = name.split(' '), long = Math.max(...words.map(t => t.length)) * .58;
         const flat = Math.min(3.4, along * .92 / one, across * .8), stacked = Math.min(3.4, along * .92 / long, across * .85 / words.length / 1.15);
         const lines = stacked > flat ? words : [name], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
-        const big = mine.filter(r => r.real), doors = big.length && can.includes('map') ? FarmMap.doorsOf(id, floor) : [];
+        const big = mine.filter(r => r.real), { gaps, doors, walls } = big.length && can.includes('map') ? FarmMap.doorsOf(id, floor) : { gaps: [], doors: [], walls: [] };
         // This drawing has its own scale, so a door is put into the measures of the part it stands at.
         const put = ends => { const far = ([a, b, c, d]) => Math.max(...ends.map(([x, y]) => Math.max(a - x, x - a - c, b - y, y - b - d))), { real: q, box: b } = [...big].sort((r, s) => far(r.real) - far(s.real))[0]; return ends.map(([x, y]) => [b[0] + (x - q[0]) * b[2] / q[2], b[1] + (y - q[1]) * b[3] / q[3]]); };
+        const isMine = ends => big.some(({ real: [x, y, w, h] }) => ends.every(([a, b]) => a > x - .35 && a < x + w + .35 && b > y - .35 && b < y + h + .35)), pen = lines => lines.map(([a, b]) => `M${a}L${b}`).join('');
         const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': name, class: [jobsAt(p, name).some(isOpen) && 'busy', mine[0].floor === 'Outside' && 'yard'].filter(Boolean).join(' ') },
           ...mine.map(r => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3] })),
-          svg('path', { d: wallsOf(mine.map(r => r.box), .3, doors.map(put), 1.6).map(([a, b]) => `M${a}L${b}`).join('') }),
+          svg('path', { d: pen([...wallsOf(mine.map(r => r.box), .3, gaps.map(put), 1.6), ...walls.filter(isMine).map(put)]) }),
+          svg('path', { class: 'door', d: pen(leavesOf(mine.map(r => r.box), doors.filter(isMine).map(put), 1.6)) }),
           svg('text', { 'font-size': size, transform: turn ? `rotate(-90 ${cx} ${cy})` : '' }, ...lines.map((t, i) => { const s = svg('tspan', { x: cx, y: cy + (i - (lines.length - 1) / 2) * size * 1.15 }); s.textContent = t; return s; })));
         g.onclick = () => go({ name: 'place', place: id, room: name });
         g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick(); } };
