@@ -81,12 +81,17 @@ const layNames = (() => {
     return Object.assign(best.at.map(({ x, y, w, h, text, to }) => ({ x, y, w, h, text, to })), { clash: best.total >= HIT / 4 });
   };
 })();
-/** The outside walls of a room of several boxes [left, top, width, height]: every side, without the stretches where two of its own boxes touch. "near": how far apart two sides may lie and still touch. */
-function wallsOf(boxes, near) {
+/** The outside walls of a room of several boxes [left, top, width, height]: every side, without the stretches where two of its own boxes touch. "near": how far apart two sides may lie and still touch.
+ *  "doors": [[x, y], [x, y]], the two ends of each opening. The wall it stands in, or the nearest one within "reach", stays open there. */
+function wallsOf(boxes, near, doors = [], reach = .35) {
   const sides = boxes.flatMap(([x, y, w, h]) => [[0, x, y, y + h, 1], [0, x + w, y, y + h, -1], [1, y, x, x + w, 1], [1, y + h, x, x + w, -1]]);   // upright or level, where, from, to, which way its room lies
   return sides.flatMap(([level, at, from, to, way]) => {
     let left = [[from, to]];
     for (const [l, a, f, t, v] of sides) if (l === level && v === -way && Math.abs(a - at) < near) left = left.flatMap(([p, q]) => t <= p || f >= q ? [[p, q]] : [[p, f], [t, q]].filter(([p, q]) => q - p > near));
+    for (const [[x1, y1], [x2, y2]] of doors) {
+      const flat = Math.abs(x2 - x1) > Math.abs(y2 - y1), [p, q] = flat ? [x1, x2] : [y1, y2], f = Math.min(p, q), t = Math.max(p, q);
+      if (flat === !!level && Math.abs((flat ? y1 + y2 : x1 + x2) / 2 - at) < reach) left = left.flatMap(([p, q]) => t <= p || f >= q ? [[p, q]] : [[p, f], [t, q]].filter(([p, q]) => q > p));
+    }
     return left.map(([p, q]) => level ? [[p, at], [q, at]] : [[at, p], [at, q]]);
   });
 }

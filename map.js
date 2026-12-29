@@ -283,11 +283,19 @@ const FarmMap = (() => {
   // ---------- rooms ----------
   const frame = id => shapes.find(s => s.kind === 'Frame' && s.place === id)?.at;   // where the building's own metres start, and 10 m along each side
   const inMetres = (id, f = frame(id)) => ([a, b]) => toMap(...[0, 1].map(i => f[0][i] + (f[1][i] - f[0][i]) * a / 10 + (f[2][i] - f[0][i]) * b / 10));
+  /** The doors of a floor in the building's own metres, two ends for each. In the Outlines tab: the kind "Doors, First floor" and the ends as spots, two by two. */
+  function doorsOf(id, floor) {
+    const f = frame(id), at = shapes.filter(s => s.kind === 'Doors, ' + floor && s.place === id).flatMap(s => s.at);
+    if (!f || !at.length) return [];
+    const [a, b] = [1, 2].map(k => [0, 1].map(i => (f[k][i] - f[0][i]) / 10)), all = a[0] * b[1] - a[1] * b[0];
+    const own = at.map(c => { const [u, v] = [c[0] - f[0][0], c[1] - f[0][1]]; return [(u * b[1] - v * b[0]) / all, (v * a[0] - u * a[1]) / all]; });
+    return own.flatMap((p, i) => i % 2 ? [[own[i - 1], p]] : []);
+  }
   const poly = r => { const [x, y, w, h] = r.real; return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(inMetres(r.place)); };
-  /** A floor as it is drawn: the ground of every part, then its walls. None runs through a room that has several parts. */
+  /** A floor as it is drawn: the ground of every part, then its walls, open at the doors. None runs through a room that has several parts. */
   function drawWalls(rooms, look, each) {
     for (const r of rooms) each(L.polygon(r.at, { ...look, stroke: false }), r.name);
-    for (const name of new Set(rooms.map(r => r.name))) { const own = rooms.filter(r => r.name === name); each(L.polyline(wallsOf(own.map(r => r.real), .06).map(l => l.map(inMetres(own[0].place))), { ...look, fill: false, interactive: false })); }
+    for (const name of new Set(rooms.map(r => r.name))) { const own = rooms.filter(r => r.name === name); each(L.polyline(wallsOf(own.map(r => r.real), .06, doorsOf(own[0].place, own[0].floor)).map(l => l.map(inMetres(own[0].place))), { ...look, fill: false, interactive: false })); }
   }
   let known = {};
   /** The rooms and building outlines in map spots, worked out once and kept until the lists change. */
@@ -316,7 +324,7 @@ const FarmMap = (() => {
   let roomsDrawn = '', roomNames = [];
   /** The rooms melt in while you zoom to a building, and out again. */
   function drawRooms(settling) {
-    const { rooms, buildings, homes } = facts(), key = JSON.stringify([homes.map(id => [id, floorNow(id)]), night.matches, rooms.length, big]);
+    const { rooms, buildings, homes } = facts(), key = JSON.stringify([homes.map(id => [id, floorNow(id)]), night.matches, rooms.length, big, shapes.filter(s => /^Doors/.test(s.kind))]);
     const zoom = map.getZoom(), pane = map.getPane('rooms');
     pane.style.opacity = Math.max(0, Math.min(1, (zoom - far - .8) / .6));
     pane.classList.toggle('asleep', !near());
@@ -1369,5 +1377,5 @@ const FarmMap = (() => {
     const p = places.find(p => p.id === id);
     return p && p.lat !== null ? { lat: p.lat, lng: p.lng } : null;
   }
-  return { visit, findable, whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown };
+  return { visit, findable, whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown, doorsOf };
 })();
