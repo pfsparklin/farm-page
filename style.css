@@ -26,7 +26,7 @@ textarea { resize: vertical; }
 #version { margin: 0; padding: .5rem 1rem; font-size: .75rem; color: var(--soft); }
 summary { list-style-position: inside; }
 #recent { display: grid; gap: .5rem; padding-top: .5rem; }
-.mine > div, #placeBox .mine > div { padding: .25rem .25rem .9rem; display: grid; gap: .5rem; }
+.mine > div, #placeBox .mine > div, #items .mine > div { padding: .25rem .25rem .9rem; display: grid; gap: .5rem; }
 #recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }
 #map { background: var(--mapBack); z-index: 0; font: inherit; }
@@ -64,7 +64,7 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #snapBox { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #film { width: 100%; flex: 1; min-height: 0; object-fit: cover; border-radius: .75rem; background: #000; }
 #listBox .choices button { flex: 1 1 45%; }
-#placeBox details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
+#placeBox details > div, #items details > div { padding: .75rem .25rem; display: grid; gap: .5rem; }
 #placeBox p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan { width: 100%; height: auto; display: block; background: var(--grass); border-radius: .75rem; }
 .plan g { cursor: pointer; }
@@ -238,6 +238,11 @@ body:not(.full) #home { display: none; }
 .sorts { padding: 0 .25rem; display: flex; flex-wrap: wrap; gap: .4rem; }
 .sorts > * { flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; min-height: 38px; padding: .15rem .55rem; font-size: .85rem; line-height: 1.2; field-sizing: content; }
 #recent { gap: 0; padding: 0; }
+#items { margin-top: .5rem; }
+#items p { margin: 0; padding: .6rem .25rem; color: var(--soft); }
+#find { flex: 1 1 100%; min-height: 44px; font-size: 1rem; }
+#stateBy { grid-template-columns: repeat(2, 1fr) !important; }
+#items h2, #placeBox details h2 { margin: .5rem .25rem 0; }
 #recent > h2, .jobs > h2 { margin: 1rem .25rem .1rem; }
 #recent > h2:first-child, .sorts + h2 { margin-top: .4rem; }
 .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

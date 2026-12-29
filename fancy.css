@@ -26,7 +26,7 @@
 .fancy #card details[open] > :not(summary) { margin-top: .5rem; }
 .fancy #card .track { border: 0; }
 .fancy #card .track > summary { background: none; box-shadow: none; margin: 0; padding: .3rem 0; }
-@media (min-width: 341px) { .fancy .mine > div, .fancy #placeBox .mine > div { padding: .25rem .5rem .9rem; } }
+@media (min-width: 341px) { .fancy .mine > div, .fancy #placeBox .mine > div, .fancy #items .mine > div { padding: .25rem .5rem .9rem; } }
 @media (max-width: 340px) { .fancy #card summary { padding: .45rem .5rem; gap: .35rem; } }
 .fancy .breakers li, .fancy .was { border-color: var(--rule); }
 .fancy #card .words { gap: 6px; }
@@ -90,7 +90,7 @@
 /* The menu. */
 .fancy .full #views { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); min-width: 0; max-width: 34rem; margin: 0 auto; max-height: calc(100dvh - 90px); display: flex; flex-direction: column; }
 .fancy .full #views > * { flex: none; }
-.fancy .full #goList, .fancy .full #goRecent, .fancy .full #views summary { display: none; }
+.fancy .full #goList, .fancy .full #goRecent, .fancy .full #goItems, .fancy .full #views summary { display: none; }
 .fancy #views button { border-radius: 12px; }
 .fancy .full #floors { display: flex; flex-wrap: wrap; gap: 7px; border: 0; }
 .fancy .full #floors:not(:empty) { margin-bottom: 10px; }
@@ -115,7 +115,7 @@
 .fancy .full #views #lookBy button[aria-pressed=true] { background: var(--on); color: var(--ink); }
 .fancy #version { padding: .3rem .9rem 0; }
 .fancy .full #tabs { display: flex; margin: 10px -4px -4px; }
-.fancy .full #views #tabs button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; justify-content: stretch; gap: 3px; min-height: 52px; padding: 7px 0; color: var(--soft); font: 500 min(.8rem, 3.9vw)/1.1 var(--text); text-align: center; }
+.fancy .full #views #tabs button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; justify-content: stretch; gap: 3px; min-height: 52px; padding: 7px 0; color: var(--soft); font: 500 min(.8rem, 3.3vw)/1.1 var(--text); text-align: center; overflow-wrap: normal; }
 .fancy #tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fancy .full #views #tabs button::after { content: none; }
 .fancy .full #views #tabs button[aria-pressed=true] { color: var(--ink); background: var(--on); font-weight: 600; }

@@ -25,7 +25,8 @@ const Places = (() => {
   const roomsOf = id => [...new Set(work.rooms.filter(r => r.place === id).map(r => r.name))];
   /** The place that stands for its whole area, such as a building. It shows the jobs of all its rooms. */
   const whole = p => places.find(q => q.area === p.area && q.sub === 'General' && !['Water', 'Utility'].includes(q.type)) === p;
-  const jobsAt = (p, room) => work.jobs.filter(j => j.area === p.area && (room ? j.sub === room : whole(p) || (p.sub !== 'General' && j.sub === p.sub)));
+  const inside = (p, room) => x => x.area === p.area && (room ? x.sub === room : whole(p) || (p.sub !== 'General' && x.sub === p.sub));
+  const jobsAt = (p, room) => work.jobs.filter(inside(p, room));
   const isOpen = j => j.status !== 'Done';
 
   function list() {
@@ -198,6 +199,7 @@ const Places = (() => {
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
     const log = work.log.filter(l => room ? l.place === id && (l.note.replace(LEAD, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
+    const owned = (work.items || []).filter(inside(p, room));
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
       ...(floors.length ? plan(id, floors[0]) : []),
@@ -208,6 +210,7 @@ const Places = (() => {
       ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
+      ...(owned.length ? [fold('items', 'Inventory', ...Items.rows(owned, room))] : []),
       ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [k, t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
@@ -219,5 +222,5 @@ const Places = (() => {
   /** The place a job of the Task Tracker belongs to. */
   const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms };
+  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

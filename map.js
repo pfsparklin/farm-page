@@ -345,7 +345,7 @@ const FarmMap = (() => {
   const namesFrom = count => Math.max(far + 1.42, Math.log2((count > 10 ? 5 : 4) * (big / 1.25) / metre()));
   function planFor(names, zoom, avoid) {
     const by = 2 ** (zoom - map.getZoom()), was = map.getPixelOrigin(), spot = at => { const q = point(at); return [q.x * by, q.y * by]; };
-    return { zoom, turn: map.getBearing(), was, spots: layNames(names.map(n => ({ parts: n.parts.map(r => r.at.map(spot)), lines: n.lines ||= forms(n.name) })), avoid)
+    return { zoom, turn: map.getBearing(), pins: avoid.key, was, spots: layNames(names.map(n => ({ parts: n.parts.map(r => r.at.map(spot)), lines: n.lines ||= forms(n.name) })), avoid)
       .map(t => ({ ...t, at: fromPoint([t.x / by, t.y / by]), to: t.to && fromPoint([t.to[0] / by, t.to[1] / by]) })) };
   }
   const apart = (a, b) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180);
@@ -356,17 +356,19 @@ const FarmMap = (() => {
     let p = plans[id];
     if (p?.key !== key) p = plans[id] = { key };
     const seen = () => map.getBounds().pad(.3).intersects(L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))));
-    const pins = () => [...pinned.values()].map(({ m }) => around(point(m.getLatLng()), 9, 9));
-    const fit = (q, z, a) => q && Math.abs(q.zoom - z) < .1 && apart(q.turn, a) < 1;
+    const near_ = L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))).pad(.15), mine = [...pinned.values()].filter(({ m }) => near_.contains(m.getLatLng()));
+    const which = mine.flatMap(({ list }) => list.map(t => t.id)).sort().join();   // not how they are bundled: a pin that opens moves no name
+    const pins = zoomed => { const by = 2 ** (zoomed - map.getZoom()); return Object.assign(mine.map(({ m, list }) => { const q = point(m.getLatLng()); return around(L.point(q.x * by, q.y * by), list.length > 1 ? 24 : 16, 16); }), { key: which }); };
+    const fit = (q, z, a) => q && Math.abs(q.zoom - z) < .1 && apart(q.turn, a) < 1 && q.pins === which;
     let next = p.now;
     if (p.better && fit(p.better, zoom, turn)) next = p.better;
     else if (settling && on && seen() && !fit(p.now, zoom, turn)) {
-      if (!p.now || !p.shown || zoom < p.now.zoom || apart(p.now.turn, turn) > 1) next = planFor(names, zoom, pins());
+      if (!p.now || !p.shown || zoom < p.now.zoom || apart(p.now.turn, turn) > 1 || p.now.pins !== which) next = planFor(names, zoom, pins(zoom));
       else {                                               // closer in, the names only drift apart: the better spots can wait until the fingers have stopped
         clearTimeout(p.soon);
         p.soon = setTimeout(() => {
           if (plans[id] !== p || fingers || asleep() || map.getZoom() !== zoom || map.getBearing() !== turn) return;
-          p.better = planFor(names, zoom, pins());
+          p.better = planFor(names, zoom, pins(zoom));
           draw();
         }, 220);
       }
@@ -375,7 +377,7 @@ const FarmMap = (() => {
     else if (on && p.now && zoom < p.now.zoom - .3 && p.first && apart(p.first.turn, turn) < 5) next = p.first;   // closer together again: the spots for far away
     if (settling && !fit(p.first, from, turn) && near() && seen()) {   // got ready before they are needed
       clearTimeout(thinking);
-      thinking = setTimeout(() => { if (plans[id] === p && !fingers && !asleep() && map.getBearing() === turn) p.first = planFor(names, from, []); }, 250);
+      thinking = setTimeout(() => { if (plans[id] === p && !fingers && !asleep() && map.getBearing() === turn) p.first = planFor(names, from, pins(from)); }, 250);
     }
     if (next !== p.now) {
       const moved = !!p.now && p.shown;

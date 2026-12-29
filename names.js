@@ -1,7 +1,7 @@
 // Finds a spot for the name of every room on a floor, all at once and none over another. A name that fits goes in its room.
 // The others go beside it, on open ground or in a big room, with a thin line to the room they belong to.
 // rooms: [{ parts: [corners as [x, y] in pixels], lines: [[words, half width, half height]] }], the shapes a name can take, best first.
-// "avoid": boxes, such as pins, that a name had better not lie under.
+// "avoid": boxes, such as pins, that no name may lie under.
 // Gives for each: { x, y, text, w, h, to } where "to" is the spot in the room that the line leads to, or null.
 const layNames = (() => {
   const inside = (x, y, at) => { let odd = false; for (let i = 0, j = at.length - 1; i < at.length; j = i++) { const [a, b] = at[i], [c, d] = at[j]; if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) odd = !odd; } return odd; };
@@ -21,7 +21,7 @@ const layNames = (() => {
   };
   const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const cross = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-  const HIT = 1e4;
+  const HIT = 1e4, PIN = 400;                              // under a pin it can't be read: only when there is no other spot at all
 
   return (rooms, avoid = []) => {
     const all = rooms.map(r => { const big = [...r.parts].sort((a, b) => area(b) - area(a))[0]; return { ...r, big, c: mid(big), size: area(big) }; });
@@ -44,13 +44,14 @@ const layNames = (() => {
           if (t.x + w < g.l || t.x - w > g.r2 || t.y + h < g.t || t.y - h > g.b) continue;
           let on = 0;
           for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (inside(t.x + i * .8 * w, t.y + j * .8 * h, g.at)) on++;
-          if (on) t.cost += (g.r === r ? .3 : g.size > w * h * 26 ? .5 : 3.2) * on;
+          if (on) t.cost += (g.r === r ? .3 : g.size > w * h * 26 ? .5 : 7) * on;   // the small rooms stay clear, so the names stand around them
           if (g.r !== r && Math.abs(g.m[0] - t.x) < w && Math.abs(g.m[1] - t.y) < h) t.cost += 14;   // right on top of another room
         }
         t.cost += .5 * (Math.max(0, box[0] - 62 - (t.x - w)) + Math.max(0, t.x + w - box[2] - 62));   // near the building, so it is on a phone's screen
         r.tries.push(t);
       }
-      for (const t of r.tries) for (const b of avoid) if (t.x + t.w > b.l && t.x - t.w < b.r && t.y + t.h > b.t && t.y - t.h < b.b) t.cost += 5;   // rather not under a pin
+      for (const t of r.tries) for (const b of avoid) if (t.x + t.w > b.l && t.x - t.w < b.r && t.y + t.h > b.t && t.y - t.h < b.b) t.cost += PIN;
+        else if (t.to && through(t.to, t, { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2, w: (b.r - b.l) / 2, h: (b.b - b.t) / 2 })) t.cost += 18;   // nor its line behind one
       r.tries.sort((a, b) => a.cost - b.cost);             // the cheapest first, so looking can stop early
       r.at = r.tries[0];
     }

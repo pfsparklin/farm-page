@@ -639,7 +639,7 @@ addEventListener('online', send);
 let view = history.state || { name: 'home' };
 if (view.name === 'map' || view.name === 'ready') history.replaceState(view = { name: 'home' }, '');   // the map always opens on the whole farm
 // Everything but the map is a card on top of it. "over" counts the cards, so X can take them all away in one step.
-const NAMES = { list: 'Places', recent: 'My reports', feedback: 'Feedback', phones: 'Phones' };
+const NAMES = { list: 'Places', recent: 'My reports', items: 'Inventory', feedback: 'Feedback', phones: 'Phones' };
 function go(to) {
   Photos.forget();
   view = { ...to, over: ['home', 'map'].includes(to.name) ? 0 : (view.over || 0) + 1 };
@@ -684,7 +684,7 @@ $('close').onclick = closeCard;
 document.querySelector('main').onclick = e => { if (e.target === e.currentTarget && document.body.classList.contains('carded')) closeCard(); };   // the map beside the card
 
 // ---------- the button and the menu ----------
-for (const [id, to] of [['goList', 'list'], ['goRecent', 'recent'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
+for (const [id, to] of [['goList', 'list'], ['goRecent', 'recent'], ['goItems', 'items'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
 {
   // The round button slides wherever it is out of the way. Its spot is kept as a part of the screen, so it fits when the phone is turned.
   const take = $('take'), EDGE = 8;
@@ -1036,6 +1036,7 @@ async function show(now) {
   if (carded && !draft) $('cardName').textContent = view.name === 'place' ? view.room || placeName(view.place) : NAMES[view.name];
   $('goList').hidden = !can.includes('work');
   $('goRecent').hidden = !entries.length && !Places.log().some(l => !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id)) && !(can.includes('finished') && Places.finishedJobs().length);
+  $('goItems').hidden = !can.includes('items');
   $('goFeedback').hidden = !can.includes('feedback');
   $('goPhones').hidden = !can.includes('phones');
   $('mapFold').hidden = !full;
@@ -1091,6 +1092,8 @@ async function show(now) {
   if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
   if (at('list')) Places.list(); else $('listBox').replaceChildren();   // next time everything is folded
   if (at('place')) Places.page(view, entries);
+  $('itemsBox').hidden = !at('items');
+  if (at('items')) Items.page(); else if (view.name !== 'items') Items.leave();
   await saying();
 }
 
