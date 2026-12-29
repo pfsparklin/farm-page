@@ -767,6 +767,7 @@ function mineOf(entries, gone = []) {
     else if (e.state === 'saved' && !e.edits?.length && Places.since() > (e.touched || e.at)) {
       const as = x => [x.place, x.room || '', (x.note || '').trim(), x.kind === 'Note' ? 'Photo' : x.kind].join('|');
       if (as(e) !== as(f)) Object.assign(e, { place: f.place, room: f.room, rooms: f.rooms, also: [], note: f.note, kind: f.kind, report: f.report, said: undefined });
+      if (f.tap) e.tap = f.tap;                             // a pin slid on the map is only known to the sheet
     }
   }
   // One that the sheet no longer has was deleted from another phone or by hand: it leaves this list too. Only the list; nothing on the phone is touched.
@@ -850,6 +851,12 @@ async function change(e, by) {
     await Store.putEntry(here);
     await edit(here);
   } catch (err) { by.disabled = false; by.textContent = err.stop ? err.message : 'No answer. This needs signal.'; }
+}
+/** Edit on a pin: only on their own reports, because the server keeps the others shut. */
+const ownReport = id => can.includes('edit') && Places.log().some(l => l.id === id && !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id));
+async function editPin(t, by) {
+  const [entries, gone] = await Promise.all([Store.entries(), Store.get('gone')]), e = mineOf(entries, gone).find(e => e.id === t.entry);
+  if (e) await change({ ...e, ...(t.lat !== null && !e.edits?.length && { tap: { lat: t.lat, lng: t.lng } }) }, by);   // the map knows best where its pin is
 }
 $('sortBy').replaceChildren(...Object.keys(SORTS).map(k => el('option', { value: k, textContent: SORTS[k] })));
 $('sortBy').value = sorting;

@@ -1009,6 +1009,9 @@ const FarmMap = (() => {
   }
   const broken = t => t.type === 'Problem' ? [] : again(t, 'Problem', 'Report a problem', /^FE-/.test(t.id) ? `Fire extinguisher ${t.id}: ` : `The ${t.type[0].toLowerCase()}${t.type.slice(1)}: `);
 
+  /** Their own report behind this pin, open for changes: the words, the place, and whether it is a problem or a record. */
+  const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
+
   /** Closing the job of a pin: the pin leaves the map, and for a moment one tap brings it back. */
   function finish(t) {
     const job = Places.jobOf(t.entry);
@@ -1112,7 +1115,7 @@ const FarmMap = (() => {
     $('pin').replaceChildren(title(t), ...line('', whereOf(t)), ...line('', t.spot),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
       ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
-      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
+      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...change(t), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
     $('pin').scrollTop = 0;
     reveal(where(t).at);
   }

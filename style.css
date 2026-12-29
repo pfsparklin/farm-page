@@ -356,3 +356,4 @@ body:not(.full) #home { display: none; }
 .was button { flex: none; max-width: 45%; font-size: .95rem; }
 #satellite { border-top: 1px solid var(--rule) !important; }
 .drawn #map .name.roof { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
+#views #filters .fold[aria-expanded=true] > i { display: none; }   /* unfolded, only its kinds have a color: that is what the map shows up close */
