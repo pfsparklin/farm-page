@@ -803,7 +803,7 @@ const FarmMap = (() => {
 
   const called = t => /^FE-/.test(t.id) ? t.id : t.type;
   /** Map views: a switch for what needs somebody, then one for each group. A group folds open to its kinds. When the app opens only "Needs attention" is on. */
-  let filtersShown = '', unfolded = '';
+  let filtersShown = '', unfolded = [];
   function drawFilters() {
     const all = Object.keys(KIND).filter(k => k !== 'Problem' && things.some(t => t.type === k)), key = JSON.stringify([all, kinds, attention, unfolded]);
     if (key === filtersShown) return;
@@ -815,8 +815,8 @@ const FarmMap = (() => {
     const button = (key, on, tap, ...inside) => { const b = el('button', { type: 'button', ariaPressed: String(on), onclick: tap }, ...inside, el('s')); b.dataset.key = key; return b; };
     const one = k => button(k, kinds.includes(k), set([k], !kinds.includes(k)), dot(about(k).color, about(k).sign), about(k).many);
     const groups = Object.entries(GROUPS).map(([name, g]) => [name, g, all.filter(k => about(k).group === name)]).filter(([, , own]) => own.length).map(([name, g, own]) => {
-      const on = own.some(k => kinds.includes(k)), is = unfolded === name;
-      const fold = el('button', { type: 'button', className: 'fold', ariaExpanded: String(is), onclick: () => { unfolded = is ? '' : name; drawFilters(); } }, dot(g.color, g.sign), name);
+      const on = own.some(k => kinds.includes(k)), is = unfolded.includes(name);
+      const fold = el('button', { type: 'button', className: 'fold', ariaExpanded: String(is), onclick: () => { unfolded = is ? unfolded.filter(x => x !== name) : [...unfolded, name]; drawFilters(); } }, dot(g.color, g.sign), name);
       const whole = button('all ' + name, on, set(own, !on));
       fold.dataset.key = 'fold ' + name;
       whole.ariaLabel = name;

@@ -31,12 +31,13 @@ const Places = (() => {
 
   function list() {
     refresh();
-    const left = new Set(places);
+    const left = new Set(places), were = new Set([...$('listBox').querySelectorAll('details[open]')].map(d => d.dataset.key));   // drawn again behind them: what they opened stays open
     $('listBox').replaceChildren(...GROUPS.flatMap(([title, types]) => {
       const some = [...left].filter(p => !types || types.includes(p.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       some.forEach(p => left.delete(p));
       return some.length ? [(kids => title === 'Buildings' ? kids : fold('g' + title, title, kids))(el('div', { className: 'words' }, ...some.map(p => el('button', { type: 'button', textContent: p.name, onclick: () => visit(p) }))))] : [];
     }));
+    $('listBox').querySelectorAll('details').forEach(d => { d.open = were.has(d.dataset.key); });
   }
 
   /** Goes to a place on the map. One that is no spot, such as all paddocks, opens its page. */

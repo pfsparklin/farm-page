@@ -36,14 +36,14 @@
     <div id="floors" role="group" aria-label="Floor"></div>
     <button id="goList" type="button">Places</button>
     <button id="goRecent" type="button">My reports</button>
-    <details id="mapFold" name="menu"><summary>Map views</summary>
+    <details id="mapFold"><summary>Map views</summary>
       <div id="filters" role="group" aria-label="Show on the map"></div>
       <button id="satellite" type="button" aria-pressed="false">Satellite</button>
     </details>
-    <details id="setFold" name="menu"><summary>Settings</summary>
+    <details id="setFold"><summary>Settings</summary>
       <button id="goFeedback" type="button">Feedback</button>
       <button id="goPhones" type="button">Phones</button>
-      <p id="version">Version Dec 29, 9:51 AM</p>
+      <p id="version">Version Dec 29, 10:17 AM</p>
     </details>
   </nav>
 
@@ -73,14 +73,14 @@
     <textarea id="note" rows="3" maxlength="5000" aria-label="Note" placeholder="Write a note"></textarea>
     <div id="spotBox" hidden><div id="spotMap" aria-label="Map with the pin of this report"></div><p id="spotSays"></p></div>
     <details id="whereFold" name="entry">
-      <summary id="whereLabel"><span>Where</span><b><span id="whereNow"></span><span id="roomNow"></span></b></summary>
+      <summary id="whereLabel"><span>Where</span><b id="whereNow"></b></summary>
       <div id="where" class="choices" role="group" aria-labelledby="whereLabel"></div>
       <select id="allPlaces" aria-label="All places"></select>
-      <div id="roomBox" hidden>
-      <h2 id="roomLabel">Room</h2>
+    </details>
+    <details id="roomBox" name="entry" hidden>
+      <summary id="roomLabel"><span>Room</span><b id="roomNow"></b></summary>
       <div id="room" class="choices" role="group" aria-labelledby="roomLabel"></div>
       <div id="otherBox" hidden><input id="other" maxlength="60" aria-label="Somewhere else" autocomplete="off"><button id="useOther" type="button">Use</button></div>
-      </div>
     </details>
     <details id="rankBox" name="entry" hidden>
       <summary id="rankLabel"><span>How urgent</span><b id="rankNow"></b></summary>

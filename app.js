@@ -327,40 +327,56 @@ let reopened = '', typing = false;       // the list that Change or Add another 
 const mine = what => { draft.auto = draft.auto.filter(x => x !== what); };   // changed by hand: no longer filled in for them
 const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
 
-/** The map keeps its spot on the screen while the lists under it grow, shrink or fold. */
-function still(change) {
-  const top = () => $('spotBox').getBoundingClientRect().top, was = $('spotBox').hidden ? null : top();
+/** The line of a list keeps its spot on the screen, whatever opens, closes or grows around it. */
+function hold(line, change) {
+  const was = line.getBoundingClientRect().top;
   change();
-  $('draft').style.paddingBottom = '';
-  if (was !== null) scrollTo(0, reach(scrollY + top() - was));
-}
-/** Makes the report long enough to be scrolled this far. */
-function reach(y) {
-  for (let i = 0; i < 3; i++) {                            // a short report first has to fill the screen
+  const y = scrollY + line.parentElement.getBoundingClientRect().top - was;   // the line itself can be stuck to the top
+  let room = 0;
+  roomBelow(0);
+  for (let i = 0; i < 8; i++) {                            // a page too short to be scrolled this far gets room at its end
     const short = y + innerHeight - document.documentElement.scrollHeight;
     if (short <= 0) break;
-    $('draft').style.paddingBottom = (parseFloat($('draft').style.paddingBottom) || 0) + Math.ceil(short) + 'px';
+    roomBelow(room += Math.ceil(short));
   }
-  return y;
+  scrollTo(0, y);
 }
-/** Scrolls until it lies this far below the top of the screen. */
-const slideTo = (e, below) => scrollTo({ top: reach(scrollY + e.getBoundingClientRect().top - below), behavior: 'smooth' });
-for (const [label, fold] of [['whereLabel', 'whereFold'], ['rankLabel', 'rankBox']]) $(label).onclick = e => {
+const roomBelow = px => $('card').style.setProperty('--room', px + 'px');
+/** Every line that unfolds, on every card. */
+$('card').addEventListener('click', e => {
+  const line = e.target.closest('summary');
+  if (!line) return;
   e.preventDefault();
-  const opens = !$(fold).open;
-  still(() => { $(fold).open = opens; });
-  if (opens && fold === 'whereFold') slideTo($('spotBox'), $('top').offsetHeight);   // the map on top, the lists under it
-};
+  const fold = line.parentElement;
+  hold(line, () => { fold.open = !fold.open; });           // in a report the others shut by themselves
+  if (fold.open) peek(line);
+});
+/** Opened at the bottom of the screen: just far enough up to see that something opened. */
+function peek(line) {
+  const box = line.parentElement.getBoundingClientRect(), more = Math.min(box.bottom, line.getBoundingClientRect().bottom + 170) - innerHeight;
+  if (more > 0) scrollBy({ top: more, behavior: 'smooth' });
+}
 
 /** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. On one that was filled in for them, the first tap says yes. */
 function choices(name, all, picked, set) {
   const fold = $(name).closest('details'), adding = reopened === name, filled = draft.auto.includes(name === 'where' ? 'place' : 'room');
-  const put = list => { mine(name === 'where' ? 'place' : 'room'); reopened = ''; typing = false; set(list); keepDraft(); const rooms = name === 'where' && !draft.rooms.length && Places.roomsOf(list[0]).length > 0; still(() => { showPlaces(); fold.open = !list.length || rooms; }); if (rooms) slideTo($('roomLabel'), $('top').offsetHeight + $('spotBox').offsetHeight + 8); if (note === 'Pick a place.') say(''); };
+  const put = list => {
+    mine(name === 'where' ? 'place' : 'room');
+    reopened = ''; typing = false;
+    set(list);
+    keepDraft();
+    hold($(name + 'Label'), () => {
+      showPlaces();
+      fold.open = !list.length;
+      if (name === 'where' && list.length && !draft.rooms.length && !$('roomBox').hidden) $('roomBox').open = true;   // the next question, right under it
+    });
+    if (note === 'Pick a place.') say('');
+  };
   $(name).replaceChildren(
     ...[...picked, ...all.filter(x => !picked.includes(x))].map(x => button(name === 'where' ? placeName(x) : x,
       () => put(filled && picked.includes(x) ? picked : picked.includes(x) ? picked.filter(y => y !== x) : adding ? [...picked, x] : [x]), { ariaPressed: String(picked.includes(x)) })),
     ...(picked.length && !adding ? [button('Add another', () => { reopened = name; showPlaces(); }, { className: 'quiet' })] : []));
-  $(name + 'Now').textContent = picked.map(x => name === 'where' ? placeName(x) : x).join(', ') || (name === 'where' ? 'Pick a place' : 'pick a room');
+  $(name + 'Now').textContent = picked.map(x => name === 'where' ? placeName(x) : x).join(', ') || (name === 'where' ? 'Pick a place' : 'Pick a room');
   $(name + 'Now').classList.toggle('auto', picked.length > 0 && draft.auto.includes('place') && (name === 'where' || draft.auto.includes('room')));
   return { open: true, put };
 }
@@ -380,7 +396,7 @@ async function showSpot() {
     draft.tap = got.at;
     reopened = ''; typing = false;
     if (note === 'Pick a place.') say('');
-    still(showPlaces);
+    hold($('whereLabel'), showPlaces);
     await keepDraft();
   });
   if (draft === open) { box.hidden = !there; $('spotSays').textContent = draft.place ? 'Hold the pin to move it.' : 'Tap the map to put the pin there.'; }
@@ -411,7 +427,7 @@ function showPlaces() {
   $('allPlaces').onchange = e => { if (e.target.value) where.put([...(reopened === 'where' ? pickedPlaces() : []), e.target.value]); };
 
   const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
-  $('roomBox').hidden = $('roomNow').hidden = !all.length;
+  $('roomBox').hidden = !all.length;
   const rooms = choices('room', all, draft.rooms, list => { if (list[0] !== draft.rooms[0]) draft.tap = null; draft.rooms = list; });
   if (rooms.open) $('room').append(button('Something else', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
   $('otherBox').hidden = !rooms.open || !typing;
@@ -480,7 +496,7 @@ function showKinds() {
   $('fixed').hidden = draft.kind !== 'Problem' || !can.includes('fixed') || !!draft.edit;
   $('rankNow').textContent = draft.rank;
   $('rankNow').classList.toggle('auto', draft.auto.includes('rank'));
-  $('rank').replaceChildren(...RANKS.map(x => button(x, () => { draft.rank = x; mine('rank'); keepDraft(); $('rankBox').open = false; showKinds(); }, { ariaPressed: String(x === draft.rank) })));
+  $('rank').replaceChildren(...RANKS.map(x => button(x, () => { draft.rank = x; mine('rank'); keepDraft(); hold($('rankLabel'), () => { $('rankBox').open = false; showKinds(); }); }, { ariaPressed: String(x === draft.rank) })));
 }
 function showShots() {
   const asked = steps();
@@ -603,6 +619,7 @@ function go(to) {
   note = '';
   said = false;
   $('feedbackBox').open = to.name === 'feedback';
+  roomBelow(0);
   show(true);
   scrollTo(0, 0);
   show();
@@ -617,6 +634,7 @@ addEventListener('popstate', e => {
     return;
   }
   view = e.state || { name: 'home' };
+  roomBelow(0);
   note = '';
   show(true);
   scrollTo(0, 0);
@@ -724,7 +742,7 @@ let have = null;                         // what the phone's storage said last t
 const SORTS = { date: 'By date', rank: 'By urgency', place: 'By area', last: 'By latest change' };
 const BOTH = { both: 'All kinds', problem: 'Problems', record: 'Records' };
 const STATUSES = ['Not started', 'In progress', 'Waiting', 'Done'];
-let opened = null, tracked = false, doing = null, drawnMine = '';   // the report that is open, whether its history is, and an update being written
+let opened = [], tracked = [], doing = null, drawnMine = '';   // the reports that are open, the ones with their history open, and an update being written
 let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', only = 'all', older = false, kinds = 'both';
 const ONLY = { open: 'Open', done: 'Finished', all: 'All' };
 const RECENT = 30;         // days of finished work shown before "Show older"
@@ -811,9 +829,9 @@ function stepsOf(e) {
 }
 /** The line that unfolds into the history. */
 function historyOf(e) {
-  const d = el('details', { className: 'track', open: tracked === e.id }, el('summary', { textContent: 'History' }), el('ol', {}, ...stepsOf(e)));
+  const d = el('details', { className: 'track', open: tracked.includes(e.id) }, el('summary', { textContent: 'History' }), el('ol', {}, ...stepsOf(e)));
   d.dataset.key = 'track' + e.id;
-  d.addEventListener('toggle', () => { if (d.isConnected) tracked = d.open ? e.id : tracked === e.id ? null : tracked; });
+  d.addEventListener('toggle', () => { if (d.isConnected) tracked = flip(tracked, e.id, d.open); });
   return d;
 }
 /** Says how a job is coming along: another status, a few words, or both. It waits on the phone until there is signal. */
@@ -830,7 +848,7 @@ function updateOf(e) {
         if (u.status || u.note) {
           await Store.set('updates', [...(await Store.get('updates') || []), u]);
           await Places.apply(u);
-          tracked = e.id;
+          tracked = flip(tracked, e.id, true);
         }
         drawnMine = '';
         await show();
@@ -860,10 +878,10 @@ async function editPin(t, by) {
 }
 $('sortBy').replaceChildren(...Object.keys(SORTS).map(k => el('option', { value: k, textContent: SORTS[k] })));
 $('sortBy').value = sorting;
-$('sortBy').onchange = e => { sorting = e.target.value; localStorage.setItem('sort', sorting); opened = null; refresh(); };
+$('sortBy').onchange = e => { sorting = e.target.value; localStorage.setItem('sort', sorting); opened = []; refresh(); };
 $('kindBy').replaceChildren(...Object.keys(BOTH).map(k => el('option', { value: k, textContent: BOTH[k] })));
-$('kindBy').onchange = e => { kinds = e.target.value; opened = null; refresh(); };
-$('onlyBy').replaceChildren(...Object.keys(ONLY).map(k => button(ONLY[k], () => { only = k; older = false; opened = null; refresh(); })));
+$('kindBy').onchange = e => { kinds = e.target.value; opened = []; refresh(); };
+$('onlyBy').replaceChildren(...Object.keys(ONLY).map(k => button(ONLY[k], () => { only = k; older = false; opened = []; refresh(); })));
 /** When a report was finished and by whom, or null when nobody wrote that down. */
 function endOf(e) {
   if (e.status !== 'Done') return null;
@@ -912,7 +930,7 @@ function jobRow(e) {
   const j = e.job, where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
   const entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim();
   const [on, who] = e.ended || [];
-  const d = el('details', { className: 'mine', open: opened === e.id }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? '' : on && whenOf(on), who].filter(Boolean).join(', ') }))));
+  const d = el('details', { className: 'mine', open: opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: [sorting === 'place' ? e.room : where, sorting === 'date' || sorting === 'last' ? '' : on && whenOf(on), who].filter(Boolean).join(', ') }))));
   const look = () => {
     if (d.childElementCount > 1) return;
     d.append(el('div', {}, el('dl', {}, ...fact('What', j.what.length > 60 && j.what), ...fact('Where', where), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
@@ -921,19 +939,19 @@ function jobRow(e) {
   };
   if (d.open) look();
   d.dataset.id = e.id;
-  d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) { look(); alone(d, e.id); } else if (opened === e.id) opened = null; });
+  d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) look(); opened = flip(opened, e.id, d.open); });
   return d;
 }
-/** One report open at a time. */
-const alone = (d, id) => { opened = id; document.querySelectorAll('#recent .mine[open]').forEach(o => { if (o !== d) o.open = false; }); };
+/** What is open stays open until it is tapped again: another one shutting by itself would push the page around. */
+const flip = (list, id, on) => [...list.filter(x => x !== id), ...(on ? [id] : [])];
 function mineRow(e, updates, done) {
   const late = e.edits?.length || updates.some(u => !u.why), where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, time = sorting === 'last' ? e.last : e.on;
   const small = [sorting === 'place' ? e.room : where, done ? sorting === 'date' || sorting === 'last' ? '' : e.ended && whenOf(e.ended[0]) : sorting === 'date' || sorting === 'last' ? clockOf(time) : whenOf(time), done ? e.ended?.[1] : e.status !== 'Not started' && e.status, e.state === 'stuck' ? 'not saved' : late ? 'change not sent yet' : e.state === 'waiting' && 'not sent yet'].filter(Boolean).join(', ');
   const fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
   const pics = e.photos.map((p, i) => p.blob ? p : { id: p.id || `${e.id}-${i + 1}` });
   const photos = el('div', { className: 'photos' }), look = () => { if (!photos.childElementCount) photos.append(...(pics.length ? Photos.row(pics) : e.remote ? Places.photosOf(e.id) : [])); };   // they come when it is opened
-  if (opened === e.id) look();
-  const d = el('details', { className: 'mine', open: opened === e.id }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small }))),
+  if (opened.includes(e.id)) look();
+  const d = el('details', { className: 'mine', open: opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small }))),
     el('div', {},
       ...(e.state === 'stuck' ? [el('p', { textContent: `${e.edits?.length ? 'Change not' : 'Not'} saved: ${e.why}` })] : []),
       ...updates.filter(u => u.why).map(u => el('p', { textContent: `Change not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),
@@ -947,8 +965,8 @@ function mineRow(e, updates, done) {
   d.dataset.id = e.id;
   d.addEventListener('toggle', () => {
     if (!d.isConnected) return;
-    if (d.open) { look(); alone(d, e.id); }
-    else if (opened === e.id) opened = null;
+    if (d.open) look();
+    opened = flip(opened, e.id, d.open);
   });
   return d;
 }
@@ -993,7 +1011,7 @@ async function show(now) {
     showSnap();
   } else if (draft) {
     showShots(); showPlaces(); showKinds();
-    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = !!draft.choose; $('rankBox').open = false; $('draft').style.paddingBottom = ''; }
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = !!draft.choose; $('roomBox').open = $('rankBox').open = false; roomBelow(0); }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('status').textContent = note;
   } else {
@@ -1023,10 +1041,10 @@ async function show(now) {
   $('feedbackBox').hidden = !can.includes('feedback') || !(at('feedback') || at('place'));
   if (at('feedback')) $('feedbackBox').open = true;
   $('recentBox').hidden = !(at('recent') || (!ready && !draft && entries.length));
-  if (view.name !== 'recent' && drawnMine) { opened = tracked = doing = null; older = binOpen = false; drawnMine = ''; $('recent').replaceChildren(); }   // next time everything is closed
+  if (view.name !== 'recent' && drawnMine) { opened = []; tracked = []; doing = null; older = binOpen = false; drawnMine = ''; $('recent').replaceChildren(); }   // next time everything is closed
   if (!$('recentBox').hidden) { await loadBin(at('recent')); showMine(entries, removed, updates); }
   if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
-  if (at('list')) Places.list();
+  if (at('list')) Places.list(); else $('listBox').replaceChildren();   // next time everything is folded
   if (at('place')) Places.page(view, entries);
   await saying();
 }
@@ -1035,7 +1053,7 @@ async function remove(e, button) {
   if (button.textContent !== 'Yes, delete') { button.textContent = 'Yes, delete'; button.classList.add('danger'); return; }
   button.closest('details').hidden = true;
   if (e.id === lastSaved) lastSaved = null;
-  if (opened === e.id) opened = null;
+  opened = flip(opened, e.id, false);
   // First where it can be brought back from, then away. The server is told as soon as there is signal, and keeps it for a while too.
   await Store.set('binned', [{ id: e.id, at: local(Date.now()), where: `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, what: called(e), entry: await Store.entry(e.id) }, ...(await Store.get('binned') || []).filter(b => b.id !== e.id)]);
   await Store.set('gone', [...(await Store.get('gone') || []).filter(x => x !== e.id), e.id]);

@@ -200,7 +200,7 @@ body:not(.full) #home { display: none; }
 .carded main::after { content: ""; position: fixed; inset: 0; z-index: 1; background: #0007; }
 .carded #map { position: fixed !important; inset: 0; }   /* Leaflet writes its own on the element */
 .carded #pin { display: none; }
-.carded #card { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: 0 1rem 1rem; background: var(--bg); border-radius: 1rem; box-shadow: 0 4px 24px #0008; }
+.carded #card { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: 0 1rem calc(1rem + var(--room, 0px)); background: var(--bg); border-radius: 1rem; box-shadow: 0 4px 24px #0008; }
 #top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: .5rem; min-height: 60px; margin: 0 -1rem; padding: .4rem .5rem .4rem 1rem; background: var(--bg); border-radius: 1rem 1rem 0 0; }
 #cardName { font-size: 1.25rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #close, .carded #back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); }
@@ -216,8 +216,8 @@ body:not(.full) #home { display: none; }
 .full #cardName, .full #close { display: none; }
 /* The report has its pin on a small map of its own. */
 #spotBox { padding: .6rem 0 .4rem; background: var(--bg); }
-@media (min-height: 600px) { #spotBox:has(+ #whereFold[open]) { position: sticky; top: 60px; z-index: 2; } }   /* stays in view while a place or a room is picked */
-#draft { overflow-anchor: none; }
+#draft > details[open] > summary { position: sticky; top: 60px; z-index: 2; background: var(--bg); }   /* an open list keeps its line in sight, so one tap closes it */
+#card { overflow-anchor: none; }   /* the page holds the tapped line itself */
 #spotMap { height: 16rem; background: var(--mapBack); border: 1px solid var(--rule); z-index: 0; font: inherit; }
 #spotSays, #secret { margin: .3rem .25rem 0; color: var(--soft); font-size: .9rem; }
 #spotMap .leaflet-control-zoom { display: block; border: 0; box-shadow: 0 1px 4px #0006; }
@@ -258,8 +258,6 @@ body:not(.full) #home { display: none; }
 .snapping main { height: 100dvh; padding-bottom: .5rem; grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .snapping #card { display: flex; flex-direction: column; padding-bottom: .5rem; }
 /* Where holds the room too: one line. */
-#roomNow::before { content: ", "; }
-#roomLabel { margin: .9rem 0 .5rem; font: 700 1rem/1.25 var(--text); }
 #setFold > summary { color: var(--soft); border-top: 1px solid var(--rule); }
 .carded #mapBox { display: contents; }
 /* The same picture wherever a new report starts, and the same X wherever something closes. */
