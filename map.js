@@ -289,8 +289,10 @@ const FarmMap = (() => {
   }
   const drawnRooms = () => facts().rooms;
   const OUTSIDE = 'Outside';                                // the building closed, with what is on its outside walls
-  const floorsOf = id => [...new Set(Places.rooms().filter(r => r.place === id && r.real).map(r => r.floor)), OUTSIDE];
+  const floorsOf = id => [...new Set(Places.rooms().filter(r => r.place === id && r.real && !isYard(r)).map(r => r.floor)), OUTSIDE];
   const floorNow = id => floors[id] || floorsOf(id)[0];
+  const isYard = r => r?.floor === OUTSIDE;               // a part under the open sky, such as a courtyard: its ground and its name show on every floor
+  const shows = (r, floor = floorNow(r.place)) => isYard(r) || r.floor === floor;
   const within = ([y, x], at) => at.reduce((odd, [b, a], i) => { const [d, c] = at[(i + 1) % at.length]; return (b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a ? !odd : odd; }, false);
   const middle = at => [0, 1].map(i => at.reduce((n, c) => n + c[i], 0) / at.length);
   const size = r => r.real[2] * r.real[3];
@@ -298,6 +300,7 @@ const FarmMap = (() => {
   const enter = id => { show(null); map.fitBounds(L.latLngBounds(shapes.filter(s => s.kind === 'Building' && s.place === id).flatMap(s => s.at.map(c => toMap(...c)))), { paddingTopLeft: [10, 66], paddingBottomRight: [10, 10] }); };   // the rooms are inside
   const near = () => map.getZoom() > far + 1.4;           // close enough to look inside
 
+  const OPEN = { stroke: false, fill: true, fillOpacity: 0 };   // nothing over the ground, but a tap finds it
   let roomsDrawn = '', roomNames = [];
   /** The rooms melt in while you zoom to a building, and out again. */
   function drawRooms(settling) {
@@ -312,11 +315,11 @@ const FarmMap = (() => {
       plans = {};
       const wall = night.matches ? { color: '#c9d6cf', weight: 1.5, fillColor: '#1b2421', fillOpacity: 1 } : { color: '#14241f', weight: 1.5, fillColor: '#fff', fillOpacity: 1 };
       const rest = night.matches ? { color: '#7d8b84', weight: 2.5, fillColor: '#2f3a35', fillOpacity: 1 } : { color: '#8b8d86', weight: 2.5, fillColor: '#e2e0d8', fillOpacity: 1 };   // the parts nobody has drawn yet
-      for (const id of homes.filter(id => floorNow(id) !== OUTSIDE)) {
-        const mine = rooms.filter(r => r.place === id && r.floor === floorNow(id));
+      for (const id of homes) {
+        const mine = rooms.filter(r => r.place === id && shows(r));
         const tap = (shape, room) => shape.on('click', e => { L.DomEvent.stopPropagation(e); peek(id, room, e.latlng); }).addTo(inside);
-        for (const at of buildings.get(id) || []) tap(L.polygon(at, { ...rest, smoothFactor: 0, renderer: indoors }));
-        for (const r of mine) tap(L.polygon(r.at, { ...wall, smoothFactor: 0, renderer: indoors }), r.name);
+        if (floorNow(id) !== OUTSIDE) for (const at of buildings.get(id) || []) tap(L.polygon(at, { ...rest, smoothFactor: 0, renderer: indoors }));
+        for (const r of mine) tap(L.polygon(r.at, { ...(isYard(r) ? OPEN : wall), smoothFactor: 0, renderer: indoors }), r.name);
         for (const name of new Set(mine.map(r => r.name))) roomNames.push(roomName(id, name, mine.filter(r => r.name === name)));
       }
     }
@@ -328,7 +331,7 @@ const FarmMap = (() => {
   // Where the names go is worked out when the map is at rest, in map spots, so they move along with the rooms.
   let plans = {};                                          // for each building: the spots in use, and the ones for the zoom where the names begin
   function roomName(id, name, parts) {
-    const m = new Label(middle(parts[0].at), { interactive: true, icon: L.divIcon({ className: 'room off', iconSize: null, html: '<span></span>' }) }).addTo(inside);
+    const m = new Label(middle(parts[0].at), { interactive: true, icon: L.divIcon({ className: `room off${isYard(parts[0]) ? ' yard' : ''}`, iconSize: null, html: '<span></span>' }) }).addTo(inside);
     const n = { id, name, parts, m, line: L.polyline([[0, 0], [0, 0]], { weight: 1, opacity: 0, interactive: false, renderer: lines }).addTo(inside) };
     const big = [...parts].sort((a, b) => size(b) - size(a))[0];
     m.getElement().title = name;
@@ -552,7 +555,7 @@ const FarmMap = (() => {
   };
 
   const OUTDOORS = /^(Exterior|Front Yard|Back Yard)$/;
-  const isOutside = t => OUTDOORS.test(t.sub) || homeOf(t)?.type !== 'Building' || (t.lat !== null && (!t.sub || t.sub === 'General') &&
+  const isOutside = t => OUTDOORS.test(t.sub) || isYard(roomOf(t)[0]) || homeOf(t)?.type !== 'Building' || (t.lat !== null && (!t.sub || t.sub === 'General') &&
     !shapes.some(s => s.kind === 'Building' && within(toMap(t.lat, t.lng), s.at.map(c => toMap(...c)))));
 
   /** What needs somebody has an amber dot as soon as you leave the whole farm. A kind switched on
@@ -565,7 +568,7 @@ const FarmMap = (() => {
     const groups = [], taken = [], up = near(), quiet = map.getZoom() < far + .35, on = t => kinds.includes(t.type);
     for (const t of things) {
       const w = where(t);
-      if (t !== open && (!(on(t) || (attention && needs(t) && !quiet)) || (up && w.room && w.room.floor !== floorNow(w.room.place)))) continue;
+      if (t !== open && (!(on(t) || (attention && needs(t) && !quiet)) || (up && w.room && !shows(w.room)))) continue;
       const at = held?.t === t ? held.at : w.at, afar = !up && !w.outside && homeOf(t), home = afar && on(t) && afar;
       if (t === open) groups.push({ at, q: point(at), list: [t], alone: true });
       if (!home && (t === open || (afar && !needs(t)))) continue;
@@ -922,7 +925,7 @@ const FarmMap = (() => {
   }
   function sketchSmall({ place, room }) {
     const { rooms, buildings, homes } = facts();
-    const floorOf = id => id === place && rooms.find(r => r.place === id && r.name === room)?.floor || floorsOf(id)[0];
+    const floorOf = id => id === place && rooms.find(r => r.place === id && r.name === room && !isYard(r))?.floor || floorsOf(id)[0];
     const key = JSON.stringify([night.matches, rooms.length, homes.map(floorOf)]) + shapes.length;
     if (key === drawnKey) return;
     drawnKey = key;
@@ -937,11 +940,11 @@ const FarmMap = (() => {
     const wall = night.matches ? { color: '#c9d6cf', weight: 1.5, fillColor: '#1b2421', fillOpacity: 1 } : { color: '#14241f', weight: 1.5, fillColor: '#fff', fillOpacity: 1 };
     const rest = night.matches ? { color: '#7d8b84', weight: 2.5, fillColor: '#2f3a35', fillOpacity: 1 } : { color: '#8b8d86', weight: 2.5, fillColor: '#e2e0d8', fillOpacity: 1 };
     for (const id of homes) {
-      const mine = rooms.filter(r => r.place === id && r.floor === floorOf(id));
+      const mine = rooms.filter(r => r.place === id && shows(r, floorOf(id)));
       for (const at of buildings.get(id) || []) L.polygon(at, { ...rest, ...still }).addTo(upstairs);
-      for (const r of mine) L.polygon(r.at, { ...wall, ...still }).addTo(upstairs);
+      for (const r of mine.filter(r => !isYard(r))) L.polygon(r.at, { ...wall, ...still }).addTo(upstairs);
       smallRooms.push(...mine);
-      for (const name of new Set(mine.map(r => r.name))) { const r = mine.filter(r => r.name === name).sort((a, b) => size(b) - size(a))[0]; tag(middle(r.at), name, 'inner', upstairs, Math.min(r.real[2], r.real[3] * 3) * metre()); }
+      for (const name of new Set(mine.map(r => r.name))) { const r = mine.filter(r => r.name === name).sort((a, b) => size(b) - size(a))[0]; tag(middle(r.at), name, isYard(r) ? 'inner yard' : 'inner', upstairs, Math.min(r.real[2], r.real[3] * 3) * metre()); }
     }
   }
   /** The part of the farm this report is about, with some ground around it, so the pin can go out front. */
@@ -1214,8 +1217,8 @@ const FarmMap = (() => {
   /** The room a moved pin is in now. On a wall of its own room it stays there. */
   function roomAt(t, { lat, lng }) {
     const mine = roomOf(t), at = toMap(lat, lng), place = homeOf(t)?.id;
-    if (!hasRooms(place) || floorNow(place) === OUTSIDE || mine.some(r => r.floor === floorNow(place) && (within(at, r.at) || toWall(at, r) < 1))) return '';
-    return drawnRooms().find(r => r.place === place && r.floor === floorNow(place) && within(at, r.at))?.name || '';
+    if (!hasRooms(place) || mine.some(r => shows(r) && (within(at, r.at) || toWall(at, r) < 1))) return '';
+    return drawnRooms().find(r => r.place === place && shows(r) && within(at, r.at))?.name || '';
   }
 
   let slid = 0;                                            // when a held pin was let go

@@ -56,6 +56,8 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 #map .probe { position: absolute; visibility: hidden; white-space: nowrap; font-size: 16px; }
 .drawn #map { background: var(--mapBack); }
 .drawn #map .name { color: var(--mapInk); text-shadow: 0 0 2px var(--mapHalo), 0 0 3px var(--mapHalo), 0 0 4px var(--mapHalo), 0 0 5px var(--mapHalo); }
+#map .room.yard:not(.beside) { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; }   /* on open ground */
+.drawn #map .room.yard:not(.beside) { color: var(--mapInk); text-shadow: 0 0 2px var(--mapHalo), 0 0 3px var(--mapHalo), 0 0 4px var(--mapHalo), 0 0 5px var(--mapHalo); }
 .drawn #map .n2, .drawn #map .n3 { color: var(--mapSoft); text-shadow: 0 0 2px var(--mapHalo); }
 #map a { min-height: 0; color: #111; }
 #snapBox h2, #snapBox p { margin: 0; }
@@ -72,6 +74,7 @@ a.open { color: var(--ink); text-align: center; text-decoration: none; display: 
 .plan .busy rect { fill: var(--busy); }
 .plan .busy text { fill: #1d1b18; }
 .plan text { fill: var(--ink); text-anchor: middle; dominant-baseline: central; font-weight: 600; pointer-events: none; }
+.plan .yard:not(.busy) rect { fill: none; stroke-dasharray: 1 .8; }
 .plan g:focus-visible { outline: none; }
 .plan g:focus-visible rect { stroke: var(--blue); stroke-width: 1; }
 
@@ -232,7 +235,8 @@ body:not(.full) #home { display: none; }
 #spotMap .tag span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 600; font-size: 12px; line-height: 1.15; color: var(--mapSoft); text-shadow: 0 0 2px var(--mapHalo), 0 0 3px var(--mapHalo); }
 #spotMap .tag.off { visibility: hidden; }
 #spotMap .first span { color: var(--mapInk); font-weight: 700; font-size: 13px; }
-#spotMap .inner span { color: var(--mapInk); font-size: 11px; text-shadow: none; }
+#spotMap .inner span { color: var(--mapInk); font-size: 11px; }
+#spotMap .inner:not(.yard) span { text-shadow: none; }
 .danger { background: #c62828; border-color: #c62828; color: #fff; font-weight: 700; }
 /* My reports: how they are sorted, each in two lines, and what happened to it. */
 .sorts { padding: 0 .25rem; display: flex; flex-wrap: wrap; gap: .4rem; }

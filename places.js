@@ -139,7 +139,8 @@ const Places = (() => {
   // ---------- the drawing of the rooms ----------
   const svg = (tag, at = {}, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; };
   function plan(id, floor, only) {
-    const parts = work.rooms.filter(r => r.place === id && r.floor === floor && r.box);
+    const drawn = work.rooms.filter(r => r.place === id && r.box), ground = drawn.find(r => r.floor !== 'Outside')?.floor;
+    const parts = drawn.filter(r => r.floor === floor || r.floor === 'Outside' && floor === ground);   // a courtyard is drawn with the ground floor
     if (!parts.length) return [];
     const x1 = Math.min(...parts.map(r => r.box[0])), y1 = Math.min(...parts.map(r => r.box[1])), x2 = Math.max(...parts.map(r => r.box[0] + r.box[2])), y2 = Math.max(...parts.map(r => r.box[1] + r.box[3]));
     const p = place(id);
@@ -152,7 +153,7 @@ const Places = (() => {
         const one = name.length * .58, words = name.split(' '), long = Math.max(...words.map(t => t.length)) * .58;
         const flat = Math.min(3.4, along * .92 / one, across * .8), stacked = Math.min(3.4, along * .92 / long, across * .85 / words.length / 1.15);
         const lines = stacked > flat ? words : [name], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
-        const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': name, class: jobsAt(p, name).some(isOpen) ? 'busy' : '' },
+        const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': name, class: [jobsAt(p, name).some(isOpen) && 'busy', mine[0].floor === 'Outside' && 'yard'].filter(Boolean).join(' ') },
           ...mine.map(r => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3] })),
           svg('text', { 'font-size': size, transform: turn ? `rotate(-90 ${cx} ${cy})` : '' }, ...lines.map((t, i) => { const s = svg('tspan', { x: cx, y: cy + (i - (lines.length - 1) / 2) * size * 1.15 }); s.textContent = t; return s; })));
         g.onclick = () => go({ name: 'place', place: id, room: name });
@@ -188,7 +189,7 @@ const Places = (() => {
     input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } };
     return fold(key, title, input, ...pick, save, says);
   }
-  const addRoom = p => can.includes('rooms') && p.type !== 'Area' ? [naming('add ' + p.id, p.type === 'Building' ? 'Add a room' : 'Add a part', '', [...new Set(work.rooms.filter(r => r.place === p.id && r.box).map(r => r.floor))], { action: 'addRoom', about: { place: p.id } })] : [];
+  const addRoom = p => can.includes('rooms') && p.type !== 'Area' ? [naming('add ' + p.id, p.type === 'Building' ? 'Add a room' : 'Add a part', '', [...new Set(work.rooms.filter(r => r.place === p.id && r.box && r.floor !== 'Outside').map(r => r.floor))], { action: 'addRoom', about: { place: p.id } })] : [];
   const renameRoom = (p, room) => can.includes('rooms') && !/^(Exterior|Front Yard|Back Yard)$/.test(room) && roomsOf(p.id).includes(room) ? [naming('name ' + p.id + room, 'Rename', room, [], { action: 'renameRoom', about: { place: p.id, room },
     then: name => { if (view.name === 'place' && view.place === p.id && view.room === room) { view.room = name; window.history.replaceState(view, ''); } } })] : [];
 
@@ -206,7 +207,7 @@ const Places = (() => {
     seen = [{ place: id, room }, entries];
     if (!same) fresh();
 
-        const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box).map(r => r.floor))];
+        const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box && r.floor !== 'Outside').map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
     const log = work.log.filter(l => room ? l.place === id && (l.note.replace(LEAD, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
