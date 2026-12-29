@@ -1180,7 +1180,8 @@ function drawPhones(phones) {
         try { await Server.call('cut', { id: x.id }); await showPhones(true); } catch (err) { e.target.textContent = err.stop ? err.message : 'No answer. Try again.'; }
       } })]))));
 }
-const kindOfPhone = () => /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
+const applePad = () => /iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));   // an iPad calls itself a Mac
+const kindOfPhone = () => applePad() ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
 
 // ---------- starting ----------
 async function connect() {
@@ -1196,7 +1197,7 @@ async function connect() {
       await Store.del('trouble');
     }
     // On an iPhone the Home Screen icon starts with empty storage, so there the address keeps the link for the icon to use.
-    if (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) document.querySelector('link[rel=manifest]').remove();
+    if (/iPhone/.test(navigator.userAgent) || applePad()) document.querySelector('link[rel=manifest]').remove();
     else history.replaceState(null, '', location.pathname);
   }
 }
