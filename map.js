@@ -45,18 +45,40 @@ const FarmMap = (() => {
   const bytes = b64 => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' });
 
   // The satellite pictures are kept on the phone after the first time, so they open without signal.
-  async function pictures() {
-    let kept = await Store.get('map');
-    if (!kept) {
-      say('Getting the satellite picture. This happens once.');
-      const { map: m } = await Server.call('map');
-      const got = await Promise.all(m.pictures.map(p => Server.call('picture', { id: p.id })));
-      kept = { ...m, pictures: m.pictures.map((p, i) => ({ box: p.box, blob: bytes(got[i].data) })) };
-      await Store.set('map', kept);
-      say('');
-    }
-    return kept.pictures;
+  const fetched = new Map();                               // what came in so far, in case the signal drops half way
+  async function newest(m) {
+    const all = await Promise.all(m.pictures.map(async p => {
+      if (!fetched.has(p.id)) fetched.set(p.id, bytes((await Server.call('picture', { id: p.id })).data));
+      return { box: p.box, blob: fetched.get(p.id) };
+    }));
+    const kept = { ...m, pictures: all };
+    await Store.set('map', kept);
+    fetched.clear();
+    return kept;
   }
+  let compared = false;
+  async function pictures() {
+    const kept = await Store.get('map');
+    if (kept) { if (!compared) { compared = true; renewed(kept).catch(() => { compared = false; }); } return kept.pictures; }
+    say('Getting the satellite picture. This happens once.');
+    const m = (await newest((await Server.call('map')).map)).pictures;
+    compared = true;
+    say('');
+    return m;
+  }
+  /** The farm got other pictures: they are fetched quietly while the old ones stay on the map, then take their place. */
+  async function renewed(kept) {
+    const { map: m } = await Server.call('map');
+    if (m.version === kept.version) return;
+    const next = await layer((await newest(m)).pictures), old = photo;
+    photo = next;
+    if (old && map.hasLayer(old)) { next.addTo(map); old.remove(); }
+  }
+  const layer = async list => L.layerGroup(await Promise.all(list.map(async p => {   // ready to show before it is put on the map
+    const img = el('img', { src: URL.createObjectURL(p.blob) });
+    await img.decode();
+    return L.imageOverlay(img, [[-p.box[3], p.box[0]], [-p.box[1], p.box[2]]]);
+  })));
 
   /** Two fingers turn the map. Pinching alone never does: a turn starts after a clear twist, and near north it settles on north. */
   let north;
@@ -205,11 +227,7 @@ const FarmMap = (() => {
   async function look() {
     if (satellite || !shapes.length) {
       try {
-        photo ||= L.layerGroup(await Promise.all((await pictures()).map(async p => {   // ready to show before it is put on the map
-          const img = el('img', { src: URL.createObjectURL(p.blob) });
-          await img.decode();
-          return L.imageOverlay(img, [[-p.box[3], p.box[0]], [-p.box[1], p.box[2]]]);
-        })));
+        photo ||= await layer(await pictures());
       } catch { satellite = false; say('The satellite picture needs signal the first time.'); }
     }
     const sat = !!photo && (satellite || !shapes.length);
