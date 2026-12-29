@@ -687,10 +687,11 @@ let shown = null;                        // the entry whose folds were set
 let have = null;                         // what the phone's storage said last time, so a tap can show its page at once
 // ---------- my reports ----------
 // Everything this person reported, on whatever phone or computer: what this phone has, and what the log and the job list know.
-const SORTS = { date: 'Date', rank: 'Urgency', place: 'Area', last: 'Latest change' };
+const SORTS = { date: 'By date', rank: 'By urgency', place: 'By area', last: 'By latest change' };
+const BOTH = { both: 'All reports', problem: 'Problems', record: 'Records' };
 const STATUSES = ['Not started', 'In progress', 'Waiting', 'Done'];
 let opened = null, tracked = false, doing = null, drawnMine = '';   // the report that is open, whether its history is, and an update being written
-let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', onlyOpen = false;
+let sorting = SORTS[localStorage.getItem('sort')] ? localStorage.getItem('sort') : 'date', onlyOpen = false, kinds = 'both';
 const local = t => { const d = new Date(t); return `${day(d)} ${two(d.getHours())}:${two(d.getMinutes())}`; };   // written like the sheet does, so the two sort together
 const clockOf = w => w.length > 10 ? hour(w.replace(' ', 'T')) : '';
 const dayName = d => {
@@ -812,13 +813,17 @@ async function change(e, by) {
 $('sortBy').replaceChildren(...Object.keys(SORTS).map(k => el('option', { value: k, textContent: SORTS[k] })));
 $('sortBy').value = sorting;
 $('sortBy').onchange = e => { sorting = e.target.value; localStorage.setItem('sort', sorting); opened = null; refresh(); };
+$('kindBy').replaceChildren(...Object.keys(BOTH).map(k => el('option', { value: k, textContent: BOTH[k] })));
+$('kindBy').onchange = e => { kinds = e.target.value; opened = null; refresh(); };
 $('onlyOpen').onclick = () => { onlyOpen = !onlyOpen; opened = null; refresh(); };
 function showMine(entries, gone, updates) {
-  const box = $('recent'), all = mineOf(entries, gone), shown = all.filter(e => !onlyOpen || e.status && e.status !== 'Done');
+  const box = $('recent'), all = mineOf(entries, gone), open = onlyOpen && kinds !== 'record';   // a record is never open
+  const shown = all.filter(e => (kinds === 'both' || (kinds === 'problem') === Boolean(e.status)) && (!open || e.status && e.status !== 'Done'));
+  $('onlyOpen').hidden = kinds === 'record';
   $('sorts').hidden = all.length < 2;
   $('onlyOpen').textContent = onlyOpen ? 'Show all items' : 'Show open items';   // says what a tap does
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
-  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, onlyOpen, opened, doing?.id, can, day(new Date())]);
+  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, onlyOpen, kinds, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
   drawnMine = now;
   const byTime = (a, b) => b.at - a.at, done = e => e.status === 'Done' ? 1 : 0;
@@ -833,7 +838,7 @@ function showMine(entries, gone, updates) {
     const k = key(e), out = k === head ? [] : [el('h2', { textContent: title(k) })];
     head = k;
     return [...out, mineRow(e, updates.filter(u => u.id === e.id))];
-  }), ...(shown.length ? [] : [el('p', { textContent: onlyOpen ? 'No open items.' : 'No reports yet.' })]));
+  }), ...(shown.length ? [] : [el('p', { textContent: open ? 'No open items.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]));
 }
 function mineRow(e, updates) {
   const late = e.edits?.length || updates.some(u => !u.why), where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, time = sorting === 'last' ? e.last : e.on;
