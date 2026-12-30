@@ -460,6 +460,8 @@ body:not(.full) #home { display: none; }
 .wants .pick { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 48px; padding: .3rem .8rem; font-size: 1rem; line-height: 1.25; text-align: left; }
 .wants .pick span { min-width: 0; overflow-wrap: anywhere; }
 .wants .pick small { display: block; font-weight: 400; color: var(--soft); }
-.wants .sg { flex: none; }
-.wants .bang { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e0a92e; color: #1d1b18; font: 800 1.1rem/1 system-ui, sans-serif; }
+.wants .sg { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--dot); color: var(--sign); }
+.wants .sg svg { width: 60%; height: 60%; fill: currentColor; }
+.wants .sg svg.lines { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.wants .bang { background: #e0a92e; color: #1d1b18; font: 800 1.1rem/1 system-ui, sans-serif; }
 .wants .all { justify-content: center; min-height: 40px; }
