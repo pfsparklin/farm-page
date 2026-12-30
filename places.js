@@ -173,7 +173,7 @@ const Places = (() => {
   function naming(key, title, value, floors, does) {
     const says = el('p', { role: 'status' }), at = half[key] ||= { name: value, floor: floors[0] || '' };
     const input = el('input', { value: at.name, maxLength: 40, ariaLabel: 'Name of the room', autocomplete: 'off', oninput: () => { at.name = input.value; says.textContent = ''; } });
-    const pick = floors.length > 1 ? [el('select', { ariaLabel: 'Floor', onchange: e => { at.floor = e.target.value; } }, ...floors.map(f => el('option', { value: f, textContent: f, selected: f === at.floor })))] : [];
+    const pick = floors.length > 1 ? [el('select', { ariaLabel: 'Floor', onchange: e => { at.floor = e.target.value; } }, ...topDown(floors).map(f => el('option', { value: f, textContent: f, selected: f === at.floor })))] : [];
     const save = el('button', { type: 'button', textContent: 'Save', onclick: async () => {
       const name = input.value.replace(/\s+/g, ' ').trim();
       if (!name) return input.focus();
@@ -225,7 +225,7 @@ const Places = (() => {
       el('button', { className: 'main', type: 'button', textContent: 'New report', onclick: e => ask(e.currentTarget, () => ({ place: id, rooms: room ? [room] : [] })) }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
       ...jobList(jobsAt(p, room), room),
-      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...floors.slice(1).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
+      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...topDown(floors.slice(1)).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
       ...(owned.length || Items.news().length ? [fold('items', 'Inventory', ...Items.news(), ...Items.rows(owned, room), ...Items.adder({ place: id, rooms: room ? [room] : [] }))] : []),

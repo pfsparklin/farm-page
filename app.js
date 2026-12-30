@@ -1,5 +1,8 @@
 const $ = id => document.getElementById(id);
 const RANKS = ['High', 'Medium', 'Low'];
+// Floors are always listed as the house stands: the attic on top, the basement at the bottom, then Outside. The sheet's order only says which one opens first.
+const storey = f => /outside/i.test(f) ? -9 : /basement|cellar/i.test(f) ? -1 : /attic|loft/i.test(f) ? 9 : Math.max(0, ['first', 'second', 'third', 'fourth'].findIndex(w => f.toLowerCase().startsWith(w)) + 1);
+const topDown = floors => [...floors].sort((a, b) => storey(b) - storey(a));
 // Every type of report: what the log calls it, how urgent it starts, and the photos it asks for. To add one, add a line.
 // The round button asks for the group only. The plain one is what a group means until they tap a kind, so nobody has to.
 // Finished work is no report: marking the job done takes the pin off the map and writes the log line.

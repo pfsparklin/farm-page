@@ -450,7 +450,7 @@ const FarmMap = (() => {
     if (key === floorsShown) return;
     floorsShown = key;
     menu.lastChild.textContent = id ? floorNow(id) : '';
-    $('floors').replaceChildren(...(id ? floorsOf(id) : []).map(f => el('button', { type: 'button', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; views(false); show(null); draw(); } })));
+    $('floors').replaceChildren(...topDown(id ? floorsOf(id) : []).map(f => el('button', { type: 'button', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; views(false); show(null); draw(); } })));
   }
 
   const roomOf = t => drawnRooms().filter(r => r.name === t.sub && (t.place ? r.place === t.place : places.some(p => p.id === r.place && p.area === t.area)));
