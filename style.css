@@ -453,7 +453,7 @@ body:not(.full) #home { display: none; }
 .plan .steps.way { stroke: var(--stairs); stroke-width: .6; opacity: 1; stroke-linecap: round; }
 /* What needs somebody: one mark on a building or a room, and what it is about on the card */
 #map .pin.mark b, #map .pin.mark b:not(:empty) { width: 20px; height: 20px; color: var(--sign); font: 800 calc(14px * var(--even, 1))/1 system-ui, sans-serif; }
-#map .pin.mark.tiny b:not(:empty) { width: 15px; height: 15px; border-width: 1.5px; font-size: calc(11px * var(--even, 1)); }
+#map .pin.mark.tiny b:not(:empty) { width: 13px; height: 13px; border-width: 1px; font-size: calc(10px * var(--even, 1)); }
 .wants { display: grid; gap: .4rem; }
 .wants:empty { display: none; }
 .full #pin > .wants { flex-basis: 100%; min-width: 0; }

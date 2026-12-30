@@ -618,10 +618,10 @@ const FarmMap = (() => {
     leaving = leaving.filter(({ m, at }) => { if (Date.now() - at < 190) return true; m.remove(); return false; });
   }
   /** Slides a pin or a name from where it was to where it is now. */
-  const slide = (node, from, to, more = {}) => {
+  const slide = (node, from, to, more = {}, ms = 200) => {
     if (calm.matches || !from || from.distanceTo(to) > 400) return;
     const by = from.subtract(to), own = node.matches('.name > span') ? 'translate(-50%, -50%)' : '';
-    node.animate([{ transform: `translate(${by.x}px, ${by.y}px) ${own}`, ...more }, { transform: own || 'none' }], { duration: 200, easing: 'ease-out' });
+    node.animate([{ transform: `translate(${by.x}px, ${by.y}px) ${own}`, ...more }, { transform: own || 'none' }], { duration: ms, easing: 'ease-out' });
   };
 
   const OUTDOORS = /^(Exterior|Front Yard|Back Yard)$/;
@@ -686,7 +686,7 @@ const FarmMap = (() => {
         const tries = [L.point(mid, e.t - 13), L.point(mid, high), L.point(e.r + w + 1, high), L.point(e.l - w - 1, high), L.point(mid, e.b + 13)];
         if (settling || !p) {
           const others = places.filter(p => p !== place && p.type === 'Building').map(p => outline(p.id)).filter(o => o.length).map(edges);
-          const free = list => tries.findIndex((q, i) => (i !== 1 || roomy) && !list.some(b => over(b, around(q, w, 12))));
+          const free = list => tries.findIndex((q, i) => (i !== 1 || roomy && !(attention && wantsAt(place.id).length)) && !list.some(b => over(b, around(q, w, 12))));
           g.pick = [free([...taken, ...others]), free(taken), 0].find(i => i >= 0);
         } else g.pick = p.pick;
         q = tries[g.pick];
@@ -708,7 +708,7 @@ const FarmMap = (() => {
           else if (list.length === 1) show(list[0]);
           else choose(list);
         }).addTo(map);
-        const from = list.map(t => last.get(t)).find(Boolean);   // out of the bubble or the dot it was in
+        const from = list.map(t => last.get(t)).find(Boolean) || need && known_.up === false && up && marks.get(`${homeOf(t)?.id}/`)?.m.getLatLng();   // out of the bubble, the dot or the mark it was in
         slide(m.getElement().firstChild, from && point(from), q, { opacity: .3 });
         if (!from) m.getElement().firstChild.animate([{ opacity: 0 }, {}], 180);
         if (!number && t.how === undefined) holdable(t, m.getElement());   // what was read from photos moves with its list
@@ -738,7 +738,15 @@ const FarmMap = (() => {
   const marks = new Map();
   /** Each building, and each part with a roof of its own such as the High Tunnel, with its outlines. */
   const roofs = () => { const f = facts(); return f.roofs ||= [...[...f.buildings].filter(([id]) => places.some(p => p.id === id && p.type === 'Building')).map(([place, own]) => ({ place, part: '', own })), ...shapes.filter(s => s.kind === 'Building' && s.place && s.room).map(s => ({ place: s.place, part: s.room, own: [s.at.map(c => toMap(...c))] }))]; };
-  const outward = dots => { const e = edges(dots), x = (e.l + e.r) / 2, y = (e.t + e.b) / 2; return dots.map(q => L.point(q.x + Math.sign(q.x - x) * 4, q.y + Math.sign(q.y - y) * 4)); };
+  /** The middle of a building. Where that lies outside its walls, as with an L, the roomiest spot inside. */
+  const heartOf = roof => roof.heart ||= (() => {
+    const at = [...roof.own].sort((a, b) => spread(b) - spread(a))[0];
+    let n = 0, y = 0, x = 0;
+    at.forEach(([d, c], i) => { const [b, a] = at[(i + 1) % at.length], k = c * b - a * d; n += k; y += (d + b) * k; x += (c + a) * k; });
+    const mid = [y / n / 3, x / n / 3], e = edges(at.map(([y, x]) => ({ x, y }))), best = within(mid, at) ? null : seenPart([at], e);
+    return best ? [best.y, best.x] : mid;
+  })();
+  const spread = at => Math.abs(at.reduce((n, [y, x], i) => { const [b, a] = at[(i + 1) % at.length]; return n + x * b - a * y; }, 0));
   const marksFor = id => roofs().some(r => r.place === id && !r.part);
   /** Works out what needs somebody, once each time the map comes to rest. */
   function findWants() {
@@ -768,21 +776,22 @@ const FarmMap = (() => {
       const { place, part, own } = w.roof, r = up && w.room && roomOf({ sub: w.room, place, floor: w.t?.floor }).filter(r => shows(r)).sort((a, b) => size(b) - size(a))[0];
       if (up && w.t && (!where(w.t).room || shows(where(w.t).room))) continue;   // its own pin is on the screen
       const key = r ? `${place}/${r.floor}/${r.name}` : `${place}/${part}`;
-      if (!now.has(key)) now.set(key, { place, room: r ? r.name : part, inRoom: r, own, at: r ? [r.at] : own });
+      if (!now.has(key)) now.set(key, { place, room: r ? r.name : part, inRoom: r, roof: w.roof, own, at: r ? [r.at] : own });
     }
     return now;
   }
   function drawMarks(taken, settling) {
     if (settling) findWants();
     const up = near(), tiny = 2 ** map.getZoom() * metre() < .95;   // on a phone the whole farm is so small that a mark would cover its building
+    const turns = known_.up !== undefined && known_.up !== up, before = turns && new Map([...marks].map(([k, p]) => [k, p.m.getLatLng()])), GO = 320;   // from the middle of the building to the rooms, or back
     if (settling || known_.up !== up) known_ = { up, now: markSpots(up) };   // worked out once, not for each frame of a movement
     const { now } = known_;
     for (const [key, g] of now) {
-      const { own } = g;
+      const { own } = g, home = `${g.place}/${g.inRoom ? g.roof.part : g.room}`;
       let p = marks.get(key);
       const mid = L.point(0, 0), dots = g.at.flat().map(at => point(at));
       if (g.inRoom) { mid.x = dots.reduce((n, q) => n + q.x, 0) / dots.length; mid.y = dots.reduce((n, q) => n + q.y, 0) / dots.length; }
-      const spots = g.inRoom ? dots.map(q => { const far = q.distanceTo(mid), k = Math.min(1, 22 / (far || 1)); return L.point(q.x + (mid.x - q.x) * k, q.y + (mid.y - q.y) * k); }) : tiny ? outward(dots) : dots;   // in a corner of its room, on a corner of its building
+      const spots = g.inRoom ? dots.map(q => { const far = q.distanceTo(mid), k = Math.min(1, 22 / (far || 1)); return L.point(q.x + (mid.x - q.x) * k, q.y + (mid.y - q.y) * k); }) : up ? dots : [point(heartOf(g.roof))];   // from afar in the middle of its building. Closer in, in a corner of its room, or on a corner of the building
       if (settling || !p || p.pick >= spots.length) {
         const order = spots.map((q, i) => i).sort((a, b) => spots[b].x - spots[b].y - spots[a].x + spots[a].y);   // top right, if that is free
         const others = g.inRoom ? [] : roofs().filter(r => r.own !== own).map(r => edges(r.own.flat().map(point))), free = (i, by) => ![...taken, ...others].some(b => over(b, around(spots[i], by, by)));
@@ -802,10 +811,12 @@ const FarmMap = (() => {
         }).addTo(map);
         m.getElement().title = says;
         m.getElement().setAttribute('aria-label', says);
-        if (!calm.matches) m.getElement().firstChild.animate([{ opacity: 0 }, {}], 180);
+        const from = turns && before.get(home);
+        if (from) slide(m.getElement().firstChild, point(from), q, {}, GO);
+        else if (!calm.matches) m.getElement().firstChild.animate([{ opacity: 0 }, {}], 180);
         marks.set(key, p);
       } else {
-        if (p.pick !== g.pick) slide(p.m.getElement().firstChild, point(p.m.getLatLng()), q);
+        if (turns || p.pick !== g.pick) slide(p.m.getElement().firstChild, point(p.m.getLatLng()), q, {}, turns ? GO : 200);
         p.m.setLatLng(at);
       }
       p.m.getElement().classList.toggle('tiny', tiny);
