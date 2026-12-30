@@ -212,6 +212,13 @@ const Places = (() => {
   const renameRoom = (p, room) => can.includes('rooms') && !/^(Exterior|Front Yard|Back Yard)$/.test(room) && roomsOf(p.id).includes(room) ? [naming('name ' + p.id + room, 'Rename', room, [], { action: 'renameRoom', about: { place: p.id, room },
     then: name => { if (view.name === 'place' && view.place === p.id && view.room === room) { view.room = name; window.history.replaceState(view, ''); } } })] : [];
 
+  /** The plans of a place: one is a button with its name, more fold under "Plans". They open in Google Drive, their only home. */
+  function papersOf(id) {
+    const all = (work.papers || {})[id] || (work.plans[id] ? [['Plans', work.plans[id]]] : []);   // a phone that has not loaded since the update has the old list
+    const links = all.map(([name, href]) => el('a', { className: 'open', href, target: '_blank', rel: 'noopener', textContent: name }));
+    return links.length > 1 ? [fold('papers', 'Plans', ...links)] : links;
+  }
+
   function page({ place: id, room }, entries) {
     refresh();
     const p = place(id), box = $('placeBox');
@@ -246,7 +253,7 @@ const Places = (() => {
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
       ...goneAt(p, room),
-      ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []),
+      ...papersOf(room ? '' : id),
       ...(room ? renameRoom(p, room) : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
   }
