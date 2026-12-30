@@ -428,7 +428,7 @@ const FarmMap = (() => {
     let p = plans[id];
     if (p?.key !== key) p = plans[id] = { key };
     const seen = () => map.getBounds().pad(.3).intersects(L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))));
-    const near_ = L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))).pad(.15), mine = [...pinned.values()].filter(({ m }) => near_.contains(m.getLatLng()));
+    const near_ = L.latLngBounds(names.flatMap(n => n.parts.flatMap(r => r.at))).pad(.15), mine = [...pinned.values(), ...marks.values()].filter(({ m }) => near_.contains(m.getLatLng()));
     const which = mine.flatMap(({ list }) => list.map(t => t.id)).sort().join();   // not how they are bundled: a pin that opens moves no name
     const pins = zoomed => { const by = 2 ** (zoomed - map.getZoom()); return Object.assign([...mine.map(({ m, list }) => { const q = point(m.getLatLng()); return around(L.point(q.x * by, q.y * by), list.length > 1 ? 24 : 16, 16); }), ...stairNames.filter(n => n.id === id).map(n => { const q = point(n.at), says = stairsSay(zoomed); return around(L.point(q.x * by, q.y * by), says ? n.w : 7, says ? n.h : 7); })], { key: which }); };
     const fit = (q, z, a) => q && Math.abs(q.zoom - z) < .1 && apart(q.turn, a) < 1 && q.pins === which;
@@ -598,6 +598,7 @@ const FarmMap = (() => {
   }
   function place(settling) {
     const taken = drawPins(settling), here = freshSpot();
+    drawMarks(taken, settling);
     drawRooms(settling);
     taken.push(...namedNow());
     if (here) taken.push(around(point(toMap(here.lat, here.lng)), 10, 10));
@@ -627,7 +628,7 @@ const FarmMap = (() => {
   const isOutside = t => OUTDOORS.test(t.sub) || isYard(roomOf(t)[0]) || homeOf(t)?.type !== 'Building' || (t.lat !== null && (!t.sub || t.sub === 'General') &&
     !shapes.some(s => s.kind === 'Building' && within(toMap(t.lat, t.lng), s.at.map(c => toMap(...c)))));
 
-  /** What needs somebody has an amber dot as soon as you leave the whole farm. A kind switched on
+  /** What needs somebody: from afar the mark of its building (drawMarks), up close an amber dot of its own. A kind switched on
       in Map views shows all of its things: from afar one bubble with a count for each building, up close a dot each. */
   /** The sign on a bubble: the group's, or that of the one kind that is switched on in it. */
   const signOf = group => { const on = kinds.filter(k => about(k).group === group && things.some(t => t.type === k)); return on.length === 1 ? about(on[0]).sign : GROUPS[group].sign; };
@@ -667,7 +668,7 @@ const FarmMap = (() => {
       if (t !== open && (!(on(t) || (attention && needs(t) && !quiet)) || (up && w.room && !shows(w.room)))) continue;
       const at = held?.t === t ? held.at : w.at, afar = !up && !w.outside && homeOf(t), home = afar && on(t) && afar;
       if (t === open) groups.push({ at, q: point(at), list: [t], alone: true });
-      if (!home && (t === open || (afar && !needs(t)))) continue;
+      if (!home && (t === open || (afar && (!needs(t) || marksFor(homeOf(t).id))))) continue;
       const q = point(at), g = groups.find(g => !g.alone && (home ? g.place === home : !g.place && g.q.distanceTo(q) < 20));
       if (g) g.list.push(t); else groups.push({ at, q, place: home || null, list: [t] });
     }
@@ -728,6 +729,104 @@ const FarmMap = (() => {
     for (const [key, p] of pinned) if (!stay.has(key)) { leave(p.m); pinned.delete(key); }
     last = now;
     return taken;
+  }
+
+  // ---------- what needs somebody ----------
+  // From afar one amber mark on each building that has something, without a number. Closer in, the mark moves to the room it is about.
+  // What has a pin of its own shows there. What has no spot, or lies on another floor, stays with the building.
+  let wants = [];
+  const marks = new Map();
+  /** Each building, and each part with a roof of its own such as the High Tunnel, with its outlines. */
+  const roofs = () => { const f = facts(); return f.roofs ||= [...[...f.buildings].filter(([id]) => places.some(p => p.id === id && p.type === 'Building')).map(([place, own]) => ({ place, part: '', own })), ...shapes.filter(s => s.kind === 'Building' && s.place && s.room).map(s => ({ place: s.place, part: s.room, own: [s.at.map(c => toMap(...c))] }))]; };
+  const outward = dots => { const e = edges(dots), x = (e.l + e.r) / 2, y = (e.t + e.b) / 2; return dots.map(q => L.point(q.x + Math.sign(q.x - x) * 4, q.y + Math.sign(q.y - y) * 4)); };
+  const marksFor = id => roofs().some(r => r.place === id && !r.part);
+  /** Works out what needs somebody, once each time the map comes to rest. */
+  function findWants() {
+    const own = new Set(), add = (place, sub, about) => {
+      const roof = roofs().find(r => r.place === place && r.part && r.part === sub) || roofs().find(r => r.place === place && !r.part);
+      return roof ? [{ roof, room: sub && sub !== 'General' ? sub : '', ...about }] : [];
+    };
+    const pins = things.filter(needs).flatMap(t => {
+      const job = Places.jobFor(t.entry);
+      if (t.type === 'Problem' && /^Idea/.test(job?.status)) return [];
+      if (t.entry) own.add(t.entry);
+      return add(homeOf(t)?.id, t.sub, { t, job });
+    });
+    const jobs = Places.pressing().filter(j => !own.has(Places.entryOf(j))).flatMap(job => {   // one with a pin is there already
+      const other = job.sub !== 'General' && places.find(p => p.area === job.area && p.sub === job.sub && !['Building', 'Water', 'Utility'].includes(p.type));   // the Outdoor Arena is no part of the building
+      const p = other || places.find(p => p.area === job.area && (p.type === 'Building' || p.sub === 'General'));
+      return p ? add(p.id, job.sub, { job }) : [];
+    });
+    wants = [...pins, ...jobs].sort((a, b) => (a.job?.status === 'In progress' ? 0 : 1) - (b.job?.status === 'In progress' ? 0 : 1));
+  }
+  const wantsAt = (id, room) => attention ? wants.filter(w => w.roof.place === id && (room ? w.room === room : !w.roof.part)) : [];
+  let known_ = {};
+  /** Which marks there are now, and the outline each one sits on. */
+  function markSpots(up) {
+    const now = new Map();
+    if (attention) for (const w of wants) {
+      const { place, part, own } = w.roof, r = up && w.room && roomOf({ sub: w.room, place, floor: w.t?.floor }).filter(r => shows(r)).sort((a, b) => size(b) - size(a))[0];
+      if (up && w.t && (!where(w.t).room || shows(where(w.t).room))) continue;   // its own pin is on the screen
+      const key = r ? `${place}/${r.floor}/${r.name}` : `${place}/${part}`;
+      if (!now.has(key)) now.set(key, { place, room: r ? r.name : part, inRoom: r, own, at: r ? [r.at] : own });
+    }
+    return now;
+  }
+  function drawMarks(taken, settling) {
+    if (settling) findWants();
+    const up = near(), tiny = 2 ** map.getZoom() * metre() < .95;   // on a phone the whole farm is so small that a mark would cover its building
+    if (settling || known_.up !== up) known_ = { up, now: markSpots(up) };   // worked out once, not for each frame of a movement
+    const { now } = known_;
+    for (const [key, g] of now) {
+      const { own } = g;
+      let p = marks.get(key);
+      const mid = L.point(0, 0), dots = g.at.flat().map(at => point(at));
+      if (g.inRoom) { mid.x = dots.reduce((n, q) => n + q.x, 0) / dots.length; mid.y = dots.reduce((n, q) => n + q.y, 0) / dots.length; }
+      const spots = g.inRoom ? dots.map(q => { const far = q.distanceTo(mid), k = Math.min(1, 22 / (far || 1)); return L.point(q.x + (mid.x - q.x) * k, q.y + (mid.y - q.y) * k); }) : tiny ? outward(dots) : dots;   // in a corner of its room, on a corner of its building
+      if (settling || !p || p.pick >= spots.length) {
+        const order = spots.map((q, i) => i).sort((a, b) => spots[b].x - spots[b].y - spots[a].x + spots[a].y);   // top right, if that is free
+        const others = g.inRoom ? [] : roofs().filter(r => r.own !== own).map(r => edges(r.own.flat().map(point))), free = (i, by) => ![...taken, ...others].some(b => over(b, around(spots[i], by, by)));
+        g.pick = order.find(i => free(i, 18)) ?? order.find(i => free(i, 10)) ?? order[0];   // well away from the next building, so nobody has to guess which one it means
+      } else g.pick = p.pick;
+      const q = spots[g.pick], at = fromPoint(q), says = `${g.room || placeName(g.place)}: needs attention`;
+      taken.push(around(q, 11, 11));
+      if (!p) {
+        const m = new Label(at, { alt: says, zIndexOffset: 900, icon: L.divIcon({ className: 'pin mark', iconSize: [40, 40], html: `<b style="${tint(NEED)}">!</b>` }) });
+        p = { m, list: [{ id: 'mark ' + key }] };
+        m.on('click', () => {
+          const { place, room, inRoom, at } = p;
+          if (inRoom || near()) return peek(place, room, room ? L.latLng(middle(at[0])) : null);
+          if (!room) return visit(place);
+          peek(place, room);
+          map.fitBounds(L.latLngBounds(at.flat()).pad(.3), { paddingTopLeft: [24, 76], paddingBottomRight: [24, $('pin').offsetHeight + 24] });
+        }).addTo(map);
+        m.getElement().title = says;
+        m.getElement().setAttribute('aria-label', says);
+        if (!calm.matches) m.getElement().firstChild.animate([{ opacity: 0 }, {}], 180);
+        marks.set(key, p);
+      } else {
+        if (p.pick !== g.pick) slide(p.m.getElement().firstChild, point(p.m.getLatLng()), q);
+        p.m.setLatLng(at);
+      }
+      p.m.getElement().classList.toggle('tiny', tiny);
+      Object.assign(p, g);
+    }
+    for (const [key, p] of marks) if (!now.has(key)) { leave(p.m); marks.delete(key); }
+    if (settling && peeked) tellWants();
+  }
+  const few = () => innerWidth < 600 ? 2 : 3;             // a phone keeps room for the map above the card
+  /** On the card of a building or a room: what needs somebody there, each a button. The room's own page has all the rest. */
+  function tellWants() {
+    const box = $('pin').querySelector('.wants');
+    if (!box || !peeked) return;
+    const { place, room } = peeked, list = wantsAt(place, room), key = JSON.stringify([place, room, list.map(w => [w.t?.id, w.t?.status, w.job?.key, w.job?.title])]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.replaceChildren(...list.slice(0, list.length > few() + 1 ? few() : few() + 1).map(({ t, job, room: sub }) => {
+      const e = job && asReport(job), { thing, todo } = e ? titleOf(job) : {}, isProblem = !t || t.type === 'Problem';
+      const says = isProblem && e ? thing || shortOf(e) : called(t) + (wrong(t) ? ` (${t.status})` : ''), under = [!room && sub, isProblem ? todo : t.spot].filter(Boolean).join(': ');
+      return el('button', { type: 'button', className: 'pick', onclick: () => t ? openThing(t.id) : Places.openJob(job, place, sub) }, isProblem ? el('i', { className: 'sg bang', textContent: '!' }) : badge(t), el('span', {}, says, ...(under ? [el('small', { textContent: under })] : [])));
+    }), ...(list.length > few() + 1 ? [el('button', { type: 'button', className: 'pick all', textContent: 'Show all', onclick: () => go({ name: 'place', place, ...(room && { room }) }) })] : []));
   }
 
   // First the buildings, always and in bold. Second the paddock numbers and the Garden, all at once or none. Third the rest, once you zoom in.
@@ -1415,9 +1514,10 @@ const FarmMap = (() => {
     show(null);
     peeked = { place: id, room, at: at && (sure || near()) ? L.latLng(at) : null };
     if (peeked.at) tapped = new Label(peeked.at, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'drop', iconSize: [48, 56], iconAnchor: [24, 50], html: DROP }) }).addTo(map);
-    $('pin').replaceChildren(el('h2', { textContent: room || placeName(id) }), ...line('', room && placeName(id)),
+    $('pin').replaceChildren(el('h2', { textContent: room || placeName(id) }), ...line('', room && placeName(id)), el('div', { className: 'wants' }),
       ...(can.includes('report') || can.includes('work') ? [el('button', { type: 'button', className: 'make go', textContent: 'New report', onclick: e => ask(e.currentTarget, looking) })] : []),
       el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => go({ name: 'place', place: id, ...(room && { room }) }) }), closer());
+    tellWants();
     if (!sure) reveal(at);
   }
 

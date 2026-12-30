@@ -451,3 +451,15 @@ body:not(.full) #home { display: none; }
 @media (prefers-color-scheme: dark) { :root { --stairs: #9fd0ff; } }
 .plan .steps { stroke-width: .25; opacity: .5; }
 .plan .steps.way { stroke: var(--stairs); stroke-width: .6; opacity: 1; stroke-linecap: round; }
+/* What needs somebody: one mark on a building or a room, and what it is about on the card */
+#map .pin.mark b, #map .pin.mark b:not(:empty) { width: 20px; height: 20px; color: var(--sign); font: 800 calc(14px * var(--even, 1))/1 system-ui, sans-serif; }
+#map .pin.mark.tiny b:not(:empty) { width: 15px; height: 15px; border-width: 1.5px; font-size: calc(11px * var(--even, 1)); }
+.wants { display: grid; gap: .4rem; }
+.wants:empty { display: none; }
+.full #pin > .wants { flex-basis: 100%; min-width: 0; }
+.wants .pick { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 48px; padding: .3rem .8rem; font-size: 1rem; line-height: 1.25; text-align: left; }
+.wants .pick span { min-width: 0; overflow-wrap: anywhere; }
+.wants .pick small { display: block; font-weight: 400; color: var(--soft); }
+.wants .sg { flex: none; }
+.wants .bang { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e0a92e; color: #1d1b18; font: 800 1.1rem/1 system-ui, sans-serif; }
+.wants .all { justify-content: center; min-height: 40px; }

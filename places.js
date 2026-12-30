@@ -104,6 +104,12 @@ const Places = (() => {
   const jobFor = entry => work.jobs.findLast(j => j.notes.includes('Farm Log ' + entry));
   /** The open job of a report, for its pin on the map. */
   const jobOf = entry => work.jobs.find(j => isOpen(j) && j.notes.includes('Farm Log ' + entry));
+  /** What asks for somebody soon: open jobs with high priority, and every open problem that was reported in the app. An idea never does. */
+  const pressing = () => work.jobs.filter(j => isOpen(j) && !/^Idea/.test(j.status) && (j.rank === 'High' || entryOf(j)));
+  const entryOf = j => (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1];
+  let aim = '';
+  /** Opens the page of its place with this one job unfolded. */
+  const openJob = (j, place, room) => { aim = j.key; go({ name: 'place', place, ...(roomsOf(place).includes(room) && { room }) }); };
   let marking = 0;
   /** Shows it done at once and tells the server meanwhile. Without an answer it goes back, and says so. */
   async function mark(j) {
@@ -279,12 +285,14 @@ const Places = (() => {
     const local = entries.filter(e => e.place === id && (!room || e.room === room) && e.state !== 'saved');
     // Leave the page alone when nothing changed, so nothing moves under a finger.
     const now = JSON.stringify([id, room, work, room ? 0 : spotsOf(id), local.map(e => [e.id, e.state])]);
-    if (now === drawn && box.childElementCount || box.contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+    if (!aim && now === drawn && box.childElementCount || box.contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
     const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
     drawn = now;
     box.dataset.at = id + '/' + (room || '');
     seen = [{ place: id, room }, entries];
-    if (!same) fresh();
+    if (!same || aim) fresh();
+    const goal = aim && 'job ' + aim;
+    if (goal) { aim = ''; how.up = [goal]; how.whole = true; }
 
         const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box && r.floor !== 'Outside').map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
@@ -310,6 +318,7 @@ const Places = (() => {
       ...papersOf(room ? '' : id),
       ...(room ? renameRoom(p, room) : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
+    if (goal) [...box.querySelectorAll('.jobs details')].find(d => d.dataset.key === goal)?.scrollIntoView({ block: 'center' });
   }
 
   /** The place a job of the Task Tracker belongs to. */
@@ -317,5 +326,5 @@ const Places = (() => {
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
   /** The map has newer things: the page they are looking at gets them too. */
   const again_ = () => { if (view.name === 'place' && seen) page(...seen); };
-  return { load, refresh, list, page, again: again_, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
+  return { load, refresh, list, page, again: again_, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, pressing, entryOf, openJob, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

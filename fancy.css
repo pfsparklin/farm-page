@@ -82,6 +82,10 @@
 .ic-check { --ic: var(--check); } .ic-pen { --ic: var(--pen); } .ic-pin { --ic: var(--spot); } .ic-more { --ic: var(--dots); } .ic-x { --ic: var(--cross); } .ic-undo { --ic: var(--undo); } .ic-warn { --ic: var(--warn); }
 .fancy #pin > button.go { flex: 2.5 1 auto !important; width: auto; height: auto; min-height: 56px; flex-direction: row; gap: .45rem; padding: .3rem .7rem; border-radius: 13px; background: linear-gradient(var(--go1), var(--go2)); color: var(--goInk); box-shadow: inset 0 1px 0 #ffffff66, 0 3px 10px #0005; font: 650 1.02rem/1.15 var(--text); }
 .fancy #pin > .make::before { width: 24px; height: 24px; background: currentColor; }
+.fancy #pin .wants .pick { border-radius: 13px; background: var(--bar); box-shadow: var(--shine); font: 500 1rem/1.25 var(--text); color: var(--ink); }
+.fancy #pin .wants .sg { width: 28px; height: 28px; }
+.fancy #pin .wants .bang { background: #e0a92e; color: #1d1b18; }
+.fancy #pin .wants .all { color: var(--soft); }
 .fancy #pin > .pick { flex: 1 1 100% !important; flex-direction: row; justify-content: flex-start; min-height: 48px; gap: .7rem; padding: .3rem .8rem; font: 500 1rem/1.25 var(--text); text-align: left; }
 .fancy .pick > .sg { order: -1; width: 28px; height: 28px; }
 /* A sign, the same as on the map. */
