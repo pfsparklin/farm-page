@@ -57,6 +57,7 @@ const Pics = {
 };
 
 const Server = {
+  heard: '',                   // the newest news this page has shown, see "news" in app.js
   async call(action, data = {}, wait = 90000) {
     const link = await Store.get('link');
     if (!link) throw Object.assign(new Error('Not connected'), { stop: true, code: 'link' });
@@ -70,6 +71,7 @@ const Server = {
       });
       const out = JSON.parse(await res.text());
       if (!out.ok) throw Object.assign(new Error(out.message), { stop: out.stop, code: out.code });
+      if (action === 'work' && !Server.heard || out.before && out.before === Server.heard) Server.heard = out.news;   // a change made here is no news
       return out;
     } finally { clearTimeout(timer); }
   },

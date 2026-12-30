@@ -391,6 +391,8 @@ function hold(line, change) {
     roomBelow(room += Math.ceil(short));
   }
   scrollTo(0, y);
+  const off = line.getBoundingClientRect().top - was;      // an open one can have a little more air around it
+  if (off && Math.abs(off) < 9) scrollBy(0, off);
 }
 const roomBelow = px => $('card').style.setProperty('--room', px + 'px');
 /** Every line that unfolds, on every card. */
@@ -402,11 +404,17 @@ $('card').addEventListener('click', e => {
   hold(line, () => { fold.open = !fold.open; });           // in a report the others shut by themselves
   if (fold.open) peek(line);
 });
-/** Opened at the bottom of the screen: just far enough up to see that something opened. */
+/** Opened at the very bottom, where nothing of it can be seen: a moment later it comes up just far enough. Not at once, so a second tap in the same spot shuts it again. */
 function peek(line) {
-  const box = line.parentElement.getBoundingClientRect(), more = Math.min(box.bottom, line.getBoundingClientRect().bottom + 170) - innerHeight;
-  if (more > 0) scrollBy({ top: more, behavior: 'smooth' });
+  clearTimeout(peeking);
+  const low = () => line.getBoundingClientRect().bottom, inner = line.parentElement.getBoundingClientRect().bottom - low();
+  if (innerHeight - low() >= Math.min(40, inner)) return;
+  peeking = setTimeout(() => {
+    const more = low() + Math.min(inner, 170) - innerHeight;
+    if (line.isConnected && line.parentElement.open && more > 0) scrollBy({ top: more, behavior: 'smooth' });
+  }, 600);
 }
+let peeking = 0;
 
 /** All of them, the picked ones first. A tap picks one and folds the list; Add another keeps both. On one that was filled in for them, the first tap says yes. */
 function choices(name, all, picked, set) {
@@ -450,7 +458,7 @@ async function showSpot() {
     hold($('whereLabel'), showPlaces);
     await keepDraft();
   });
-  if (draft === open) { box.hidden = !there; $('spotSays').textContent = draft.place ? 'Hold the pin to move it.' : 'Tap the map to put the pin there.'; }
+  if (draft === open) box.hidden = !there;
 }
 /** Where the pin of this report is: where they put it, or else in its room, by the phone, or on the place itself. */
 const pinSpot = room => { const here = !draft.edit && freshSpot(); return draft.tap || FarmMap.spotFor(draft.place, room, here && here.acc <= GOOD_FIX ? here : null); };
@@ -770,12 +778,29 @@ for (const id of ['camera', 'album']) {
 }
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { arrived = true; renew(); });
 setInterval(() => { if (!document.hidden) begin(); }, 300000);   // left open: the newest jobs every five minutes
+// What somebody changes on another phone or computer shows here within seconds. It asks for one small number, and only when that has moved for the rest.
+// Often while somebody is using the app, less when it only lies open, never when it is out of sight.
+let hearing = 0, used = Date.now();
+for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(kind, () => { if (Date.now() - used > 180000) hear(0); used = Date.now(); }, { capture: true, passive: true });
+function hear(wait) {
+  clearTimeout(hearing);
+  hearing = setTimeout(async () => {
+    if (document.hidden) return;                             // coming back starts it again
+    let next = Date.now() - used < 180000 ? 4000 : Date.now() - used < 3600000 ? 10000 : 60000;
+    if (can.includes('news') && Server.heard) try {
+      const { news } = await Server.call('news', {}, 20000);
+      if (news !== Server.heard && !picking) { Server.heard = news; await Promise.all([Places.refresh(true), FarmMap.refresh()]); }
+    } catch { next = 30000; }                                // no signal: not so often
+    hear(next);
+  }, wait);
+}
+hear(4000);
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (!picking) touched = 0;                           // coming back from the phone's own camera is not a fresh start
     newest?.update().catch(() => {});
-    renew(); begin(); send();
+    renew(); begin(); send(); used = Date.now(); hear(1500);
     if (snapping()) openCamera();
     return;
   }
@@ -838,6 +863,13 @@ const called = e => {
   const { name, plain } = REPORTS[e.report] || {}, t = (e.thing || wordsOf(e)).replace(/\s+/g, ' ') || (plain || !name ? { Problem: 'Problem', Photo: 'Photo', Note: 'Note' }[e.kind] || e.kind : name);
   return t.length > 60 ? t.slice(0, 58).trim() + '…' : t;
 };
+/** The short title of a job, "Little bridge: Put railings on" in the Task Tracker: the thing, and what to do with it. Most new jobs have none yet. */
+const titleOf = j => {
+  const [, thing, todo] = /^(.+?):\s+(.+)$/.exec(j?.title || '') || [];
+  return thing ? { thing, todo } : { thing: j?.title || '', todo: '' };
+};
+/** The line of a job or a report: the thing, small under it what to do, and under that how it stands. */
+const lineOf = (e, { thing, todo }, small) => el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: thing || called(e) }), ...(todo ? [el('small', { className: 'todo', textContent: todo })] : []), el('small', { textContent: small })));
 const shortOf = called;                 // map.js has a "called" of its own
 /** A line of the Farm Log as a report. */
 function fromLog(l) {
@@ -1008,7 +1040,7 @@ function showMine(entries, gone, updates) {
   $('sorts').hidden = all.length < 2 && !others.length;
   [...$('onlyBy').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(ONLY)[i] === only); });
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
-  const now = JSON.stringify([shown.map(e => [e, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
+  const now = JSON.stringify([shown.map(e => [e, e.status && Places.jobFor(e.id)?.title, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
   drawnMine = now;
   box.replaceChildren(...grouped(shown, which === 'done' && (sorting === 'date' || sorting === 'last') ? 'end' : sorting, e => e.job ? jobRow(e) : mineRow(e, updates.filter(u => u.id === e.id), which === 'done')), ...(shown.length ? [] : [el('p', { textContent: which === 'open' ? 'Nothing open.' : which === 'done' ? ended.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]),
@@ -1017,15 +1049,15 @@ function showMine(entries, gone, updates) {
 }
 /** One job of the farm: a finished one among the reports, or any one on the page of its place, which tells how that page is sorted and what is open there. */
 function jobRow(e, here) {
-  const j = e.job, entry = e.entry, by = here ? here.by : sorting, done = e.status === 'Done', where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
+  const j = e.job, title = titleOf(j), entry = e.entry, by = here ? here.by : sorting, done = e.status === 'Done', where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
   const notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim(), [on, who] = e.ended || [], dated = by === 'date' || by === 'last';
-  const small = here ? [!here.room && by !== 'room' && e.room, !done && by !== 'rank' && e.rank, !(here.only === 'done') && e.status !== 'Not started' && e.status, !done && j.due && 'due ' + j.due, done && !(dated && here.only === 'done') && on && whenOf(on), done && who]
+  const small = here ? [!here.room && by !== 'room' && e.room !== 'Exterior' && e.room, !done && by !== 'rank' && e.rank, !(here.only === 'done') && e.status !== 'Not started' && e.status, !done && j.due && 'due ' + j.due, done && !(dated && here.only === 'done') && on && whenOf(on), done && who]
     : [by === 'place' ? e.room : where, !dated && on && whenOf(on), who];
-  const d = el('details', { className: 'mine', open: here ? here.open(e.id) : opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small.filter(Boolean).join(', ') }))));
+  const d = el('details', { className: 'mine', open: here ? here.open(e.id) : opened.includes(e.id) }, lineOf(e, title, small.filter(Boolean).join(', ')));
   const reported = entry && Places.log().some(l => l.id === entry), past = entry && (here ? reported : Places.history(entry).length) ? e.past ||= { ...e, id: entry, logged: true, on: Places.history(entry)[0]?.[0] || e.date } : null;
   const look = () => {
     if (d.childElementCount > 1) return;
-    d.append(el('div', {}, el('dl', {}, ...fact('What', j.what.length > 60 && j.what), ...fact('Where', where), ...(here ? [...fact('How urgent', e.rank), ...fact('Status', e.status), ...fact('Due', j.due)] : []), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
+    d.append(el('div', {}, el('dl', {}, ...fact('What', (title.thing || j.what.length > 60) && j.what), ...fact('Where', where), ...(here ? [...fact('How urgent', e.rank), ...fact('Status', e.status), ...fact('Due', j.due)] : []), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
       ...(entry ? Places.photosOf(entry) : []), ...(past ? [historyOf(past), ...(here ? updateOf(past) : [])] : []),
       el('div', { className: 'acts' }, el('button', { type: 'button', textContent: done ? 'Open again' : 'Mark done', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no && !here) say(no); } }),
         ...(here && ownReport(entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: ev => editPin({ entry, lat: null }, ev.target) })] : [])),
@@ -1045,7 +1077,7 @@ function mineRow(e, updates, done) {
   const pics = e.photos.map((p, i) => p.blob ? p : { id: p.id || `${e.id}-${i + 1}` });
   const photos = el('div', { className: 'photos' }), look = () => { if (!photos.childElementCount) photos.append(...(pics.length ? Photos.row(pics) : e.remote ? Places.photosOf(e.id) : [])); };   // they come when it is opened
   if (opened.includes(e.id)) look();
-  const d = el('details', { className: 'mine', open: opened.includes(e.id) }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: called(e) }), el('small', { textContent: small }))),
+  const d = el('details', { className: 'mine', open: opened.includes(e.id) }, lineOf(e, titleOf(e.status && Places.jobFor(e.id)), small),
     el('div', {},
       ...(e.state === 'stuck' ? [el('p', { textContent: `${e.edits?.length ? 'Change not' : 'Not'} saved: ${e.why}` })] : []),
       ...updates.filter(u => u.why).map(u => el('p', { textContent: `Change not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),

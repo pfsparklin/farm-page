@@ -102,6 +102,9 @@
 .fancy .full #filters { display: grid; gap: 7px; }
 .fancy .tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 7px; }
 .fancy .full #views #filters .tiles button { display: grid; justify-items: center; justify-content: stretch; align-content: center; gap: 5px; min-height: 68px; padding: 8px 2px; border: 0 !important; border-radius: 13px; background: var(--bar); color: var(--soft); box-shadow: var(--shine); text-align: center; font: 500 min(.8rem, 3.7vw)/1.15 var(--text); overflow-wrap: normal; }
+.fancy .full #views #filters .own { display: flex; height: calc(68px + 1.2rem); margin: 2px -12px 0; padding: 7px 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.fancy .full #views #filters .own button { flex: 1 0 max(76px, 4rem); width: auto; min-height: 0; height: 100%; }
+.fancy .own p { margin: auto; color: var(--soft); font-size: min(.9rem, 4vw); text-align: center; }
 .fancy .full #views #filters .tiles button::after { content: none; }
 .fancy .tiles .tile > i, .fancy .tiles .sg { width: 32px; height: 32px; opacity: .5; }
 .fancy .tiles i:empty { background: var(--dot) !important; }
@@ -116,7 +119,7 @@
 .fancy .full #views #lookBy button { border: 0; border-radius: 9px; overflow-wrap: normal; padding: .15rem min(.9rem, 3.4vw); background: none; box-shadow: none; }
 .fancy .full #views #lookBy button[aria-pressed=true] { background: var(--on); color: var(--ink); }
 .fancy #version { padding: .3rem .9rem 0; }
-.fancy .full #tabs { display: flex; margin: 10px -4px -4px; }
+.fancy .full #tabs { display: flex; position: sticky; z-index: 1; bottom: -12px; margin: 0 -12px -12px; padding: 5px 8px 8px; background: var(--s2); border-radius: 0 0 22px 22px; }
 .fancy .full #views #tabs button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; justify-content: stretch; gap: 3px; min-height: 52px; padding: 7px 0; color: var(--soft); font: 500 min(.8rem, 3.3vw)/1.1 var(--text); text-align: center; overflow-wrap: normal; }
 .fancy #tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fancy .full #views #tabs button::after { content: none; }
@@ -125,3 +128,4 @@
   .fancy .sg.ring { --own: color-mix(in srgb, var(--dot) 60%, #fff); }
   .fancy .full #views #filters .tiles button[aria-pressed=true] { --edge2: color-mix(in srgb, var(--dot) 72%, #fff); }
 }
+.fancy #spotFloor { background: var(--bar); color: var(--ink); border-radius: 12px; }

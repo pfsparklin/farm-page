@@ -163,10 +163,10 @@ const Places = (() => {
         const mine = parts.filter(r => r.name === name);
         const [x, y, w, h] = mine.map(r => r.box).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0];   // the name goes in the biggest part
         const turn = h > w * 1.6, along = turn ? h : w, across = turn ? w : h;
-        const one = name.length * .58, words = name.split(' '), long = Math.max(...words.map(t => t.length)) * .58;
+        const says = / Closet$/.test(name) && w * h < 60 ? 'Closet' : name, one = says.length * .58, words = says.split(' '), long = Math.max(...words.map(t => t.length)) * .58;
         const flat = Math.min(3.4, along * .92 / one, across * .8), stacked = Math.min(3.4, along * .92 / long, across * .85 / words.length / 1.15);
-        const lines = stacked > flat ? words : [name], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
-        const big = mine.filter(r => r.real), { gaps, doors, walls } = big.length && can.includes('map') ? FarmMap.doorsOf(id, floor) : { gaps: [], doors: [], walls: [] };
+        const lines = stacked > flat ? words : [says], size = Math.max(flat, stacked), cx = x + w / 2, cy = y + h / 2;
+        const big = mine.filter(r => r.real), { gaps, doors, walls } = big.length && can.includes('map') ? FarmMap.doorsOf(id, floor) : { gaps: [], doors: [], walls: [] }, stairs = big.length && can.includes('map') ? FarmMap.stairsOf(id, floor) : [];
         // This drawing has its own scale, so a door is put into the measures of the part it stands at.
         const put = ends => { const far = ([a, b, c, d]) => Math.max(...ends.map(([x, y]) => Math.max(a - x, x - a - c, b - y, y - b - d))), { real: q, box: b } = [...big].sort((r, s) => far(r.real) - far(s.real))[0]; return ends.map(([x, y]) => [b[0] + (x - q[0]) * b[2] / q[2], b[1] + (y - q[1]) * b[3] / q[3]]); };
         const isMine = ends => big.some(({ real: [x, y, w, h] }) => ends.every(([a, b]) => a > x - .35 && a < x + w + .35 && b > y - .35 && b < y + h + .35)), pen = lines => lines.map(([a, b]) => `M${a}L${b}`).join('');
@@ -174,11 +174,64 @@ const Places = (() => {
           ...mine.map(r => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3] })),
           svg('path', { d: pen([...wallsOf(mine.map(r => r.box), .3, gaps.map(put), 1.6), ...walls.filter(isMine).map(put)]) }),
           svg('path', { class: 'door', d: pen(leavesOf(mine.map(r => r.box), doors.filter(isMine).map(put), 1.6)) }),
+          ...stairs.flatMap(s => ['steps', 'arrow'].map(k => svg('path', { class: k === 'arrow' ? 'steps way' : 'steps', d: pen(s[k].filter(isMine).map(put)) }))),
           svg('text', { 'font-size': size, transform: turn ? `rotate(-90 ${cx} ${cy})` : '' }, ...lines.map((t, i) => { const s = svg('tspan', { x: cx, y: cy + (i - (lines.length - 1) / 2) * size * 1.15 }); s.textContent = t; return s; })));
         g.onclick = () => go({ name: 'place', place: id, room: name });
         g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick(); } };
         return g;
       }))];
+  }
+
+  // ---------- Map views on the drawing ----------
+  // A row of signs under the drawing: a tap shows or hides Safety, Water and so on, on every floor. A tap on a sign in the drawing says what it is, and that line opens it on the map.
+  let views = { place: '', on: [], said: '' };
+  const spotsOf = id => can.includes('map') ? FarmMap.spotsIn(id) : [];
+  /** Puts the signs on one drawing. Signs that would lie on each other become one with a number. */
+  function dress(drawing, id, floor, first, all, say) {
+    drawing.querySelector('.spots')?.remove();
+    const parts = work.rooms.filter(r => r.place === id && r.box && r.real && (r.floor === floor || r.floor === 'Outside' && first)), [x1, y1, w, h] = drawing.getAttribute('viewBox').split(' ').map(Number);
+    const px = w / Math.max(200, Math.min(innerWidth, 544) - 32), size = 26 * px, far = ([x, y], [a, b, c, d]) => Math.hypot(Math.max(0, a - x, x - a - c), Math.max(0, b - y, y - b - d));
+    const groups = [];
+    for (const t of all.filter(t => views.on.includes(t.group) && (t.floor ? t.floor === floor || t.floor === 'Outside' && first : first))) {
+      if (!parts.length) break;
+      const { real: q, box: b } = [...parts].sort((r, s) => far(t.at, r.real) - far(t.at, s.real))[0], fit = (v, low, high) => Math.max(low, Math.min(high, v));
+      const at = [fit(b[0] + (t.at[0] - q[0]) * b[2] / q[2], x1 + size * .4, x1 + w - size * .4), fit(b[1] + (t.at[1] - q[1]) * b[3] / q[3], y1 + size * .4, y1 + h - size * .4)];
+      const near = groups.find(g => Math.hypot(g.at[0] - at[0], g.at[1] - at[1]) < size * .85);
+      if (near) near.list.push(t); else groups.push({ at, list: [t] });
+    }
+    drawing.append(svg('g', { class: 'spots' }, ...groups.map(({ at: [x, y], list }) => {
+      const t = list[0], many = list.length > 1, look = many ? FarmMap.signOf(list.every(o => o.sign === t.sign) && t.kind || t.group) : t, key = list.map(o => o.id).join(' '), r = size / 2;
+      const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': list.map(o => o.name).join('; '), class: `spot${list.every(o => o.guess) ? ' guess' : ''}${views.said === key ? ' said' : ''}`, style: look.tint });
+      g.innerHTML = `<circle class="reach" cx="${x}" cy="${y}" r="${20 * px}"/><circle cx="${x}" cy="${y}" r="${r}"/>${look.sign.replace('<svg', `<svg x="${x - size * .31}" y="${y - size * .31}" width="${size * .62}" height="${size * .62}"`)}` + (many ? `<circle class="many" cx="${x + r * .85}" cy="${y - r * .85}" r="${8 * px}"/><text x="${x + r * .85}" y="${y - r * .85}" font-size="${11 * px}">${list.length}</text>` : '');
+      g.onclick = () => say(key);
+      g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); say(key); } };
+      return g;
+    })));
+  }
+  /** The row of signs, and what was tapped. "drawings" are the floors: [drawing, floor]. */
+  function viewRow(id, drawings) {
+    const all = spotsOf(id), groups = can.includes('map') ? FarmMap.groups.filter(g => all.some(t => t.group === g)) : [];
+    if (views.place !== id) views = { place: id, on: [], said: '' };
+    views.on = views.on.filter(g => groups.includes(g));
+    if (!groups.length) return [];
+    const says = el('div', { className: 'told', ariaLive: 'polite' }), row = el('div', { className: 'viewRow', role: 'group', ariaLabel: 'Map views' }), top = drawings[0][1];
+    const say = key => { views.said = views.said === key ? '' : key; paint(); };
+    const paint = () => {
+      drawings.forEach(([drawing, floor], i) => dress(drawing, id, floor, !i, all, say));
+      for (const b of row.children) b.ariaPressed = String(views.on.includes(b.dataset.key));
+      const told = views.said.split(' ').map(x => all.find(t => t.id === x)).filter(t => t && views.on.includes(t.group)), more = [...new Set(all.filter(t => views.on.includes(t.group) && t.floor && t.floor !== top && t.floor !== 'Outside').map(t => t.floor))];
+      says.replaceChildren(...told.map(t => el('button', { type: 'button', className: 'go1', onclick: () => toMap(() => FarmMap.open(t.id)) }, el('span', { textContent: t.name }))),
+        ...(told.length || !more.length ? [] : [el('button', { type: 'button', className: 'go1', onclick: () => { const d = $('placeBox').querySelector('details[data-key=rooms]'); if (d) { d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); } } }, el('span', { textContent: 'More on: ' + topDown(more).join(', ') }))]));
+    };
+    row.append(...groups.map(g => {
+      const { tint, sign } = FarmMap.signOf(g), i = el('i'), b = el('button', { type: 'button', onclick: () => { views.on = flip(views.on, g, !views.on.includes(g)); views.said = ''; paint(); } }, i, el('span', { textContent: g }));
+      i.innerHTML = sign;
+      b.style = tint;
+      b.dataset.key = g;
+      return b;
+    }));
+    paint();
+    return [row, says];
   }
 
   // ---------- adding and renaming rooms, for the people the server names for it ----------
@@ -225,7 +278,7 @@ const Places = (() => {
     if (!p) { box.replaceChildren(el('p', { textContent: 'That place is no longer in the list.' })); return; }
     const local = entries.filter(e => e.place === id && (!room || e.room === room) && e.state !== 'saved');
     // Leave the page alone when nothing changed, so nothing moves under a finger.
-    const now = JSON.stringify([id, room, work, local.map(e => [e.id, e.state])]);
+    const now = JSON.stringify([id, room, work, room ? 0 : spotsOf(id), local.map(e => [e.id, e.state])]);
     if (now === drawn && box.childElementCount || box.contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
     const same = box.dataset.at === id + '/' + (room || ''), were = same ? new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.key)) : new Set();
     drawn = now;
@@ -238,14 +291,15 @@ const Places = (() => {
     const log = work.log.filter(l => room ? l.place === id && ((l.kind === 'Photo' ? l.note.replace(LEAD, '') : l.note).startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const owned = (work.items || []).filter(inside(p, room));
+    const drawings = floors.map(f => [plan(id, f), f]).filter(([d]) => d.length).map(([[d], f]) => [d, f]), others = drawings.slice(1);
     const late = t => t.service && new Date(t.service) < new Date();
     box.replaceChildren(
-      ...(floors.length ? plan(id, floors[0]) : []),
+      ...(drawings.length ? [drawings[0][0], ...viewRow(id, drawings)] : []),
       ...(room ? line(p.name) : []),
       el('button', { className: 'main', type: 'button', textContent: 'New report', onclick: e => ask(e.currentTarget, () => ({ place: id, rooms: room ? [room] : [] })) }),
       ...local.map(e => el('p', { textContent: `${e.kind}${e.note ? ': ' + e.note : ''} (not sent yet, kept on this phone)` })),
       ...jobList(jobsAt(p, room), room),
-      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...topDown(floors.slice(1)).flatMap(f => [el('h2', { textContent: f }), ...plan(id, f)]), ...addRoom(p))] : room ? [] : addRoom(p)),
+      ...(names.length ? [fold('rooms', p.type === 'Building' ? 'Rooms' : 'Parts', el('div', { className: 'words' }, ...names.map(n => el('button', { type: 'button', textContent: n, onclick: () => go({ name: 'place', place: id, room: n }) }))), ...topDown(others.map(([, f]) => f)).flatMap(f => [el('h2', { textContent: f }), others.find(o => o[1] === f)[0]]), ...addRoom(p))] : room ? [] : addRoom(p)),
       ...(units.length ? [fold('units', 'Extinguishers', ...units.map(t => fold(t.id, `${t.id}, ${t.spot || t.sub || t.area}${late(t) ? ' (service overdue)' : ''}`,
         ...line([t.size, t.gauge, t.status].filter(Boolean).join(', ')), ...line(t.service && 'Next service: ' + t.service), ...line(t.notes), ...(t.entry ? photosButton(t.entry) : []))))] : []),
       ...(owned.length || Items.news().length ? [fold('items', 'Inventory', ...Items.news(), ...Items.rows(owned, room), ...Items.adder({ place: id, rooms: room ? [room] : [] }))] : []),
@@ -261,5 +315,7 @@ const Places = (() => {
   /** The place a job of the Task Tracker belongs to. */
   const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
+  /** The map has newer things: the page they are looking at gets them too. */
+  const again_ = () => { if (view.name === 'place' && seen) page(...seen); };
+  return { load, refresh, list, page, again: again_, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

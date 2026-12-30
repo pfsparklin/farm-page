@@ -104,4 +104,26 @@ function leavesOf(boxes, doors, reach = .35) {
     return wall ? [flat ? [[p, wall[0]], [q, wall[0]]] : [[wall[0], p], [wall[0], q]]] : [];
   });
 }
-if (typeof module !== 'undefined') module.exports = Object.assign(layNames, { wallsOf, leavesOf });
+/** How a flight of stairs is drawn: a line for every step, both sides, and one arrow the way you walk, through all its flights.
+ *  "at": four corners for each flight, both ends of the first step and then both ends of the last one, in the opposite order, so the four go round. */
+function flightsOf(at, tread = .29) {
+  const mix = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k], long = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), steps = [], path = [];
+  let wide = 1;
+  for (let i = 0; i + 3 < at.length; i += 4) {
+    const [a, b, c, d] = at.slice(i, i + 4), from = mix(a, b, .5), to = mix(d, c, .5), n = Math.max(1, Math.round(long(from, to) / tread));
+    wide = long(a, b);
+    for (let k = 0; k <= n; k++) steps.push([mix(a, d, k / n), mix(b, c, k / n)]);
+    steps.push([a, d], [b, c]);
+    if (path.length) {                                     // over the landing it goes along, and then turns
+      const p = path.at(-1), q = path.at(-2), u = [(p[0] - q[0]) / long(p, q), (p[1] - q[1]) / long(p, q)], far = (from[0] - p[0]) * u[0] + (from[1] - p[1]) * u[1];
+      const back = Math.abs((to[0] - from[0]) * u[0] + (to[1] - from[1]) * u[1]) > long(from, to) * .7, on = back ? Math.max(0, far) + wide * .5 : far, turn = [p[0] + u[0] * on, p[1] + u[1] * on];
+      path.push(turn);
+      if (back) path.push([from[0] + u[0] * (on - far), from[1] + u[1] * (on - far)]);
+    }
+    path.push(path.length ? from : mix(from, to, Math.min(.12, .3 / long(from, to))), to);
+  }
+  const arrow = path.slice(1).map((p, i) => [path[i], p]).filter(([p, q]) => long(p, q) > .01), [p, q] = arrow.at(-1) || [[0, 0], [1, 0]], u = [(q[0] - p[0]) / long(p, q), (q[1] - p[1]) / long(p, q)], tip = Math.min(.42, wide * .4);
+  for (const s of [1, -1]) arrow.push([[q[0] - u[0] * tip - u[1] * tip * .75 * s, q[1] - u[1] * tip + u[0] * tip * .75 * s], q]);
+  return { steps, arrow, mid: path.length ? mix(path[0], path[1], .5) : [0, 0] };
+}
+if (typeof module !== 'undefined') module.exports = Object.assign(layNames, { wallsOf, leavesOf, flightsOf });
