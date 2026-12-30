@@ -203,7 +203,17 @@ function ask(by, at) {
   box.style.top = fit(b.top - h - 8 < 8 ? b.bottom + 8 : b.top - h - 8, innerHeight - h) + 'px';
 }
 addEventListener('pointerdown', e => { if (!$('start').hidden && !e.target.closest('#start, #take, .make, .main')) $('start').hidden = true; }, true);
-addEventListener('keydown', e => { if (e.key === 'Escape') $('start').hidden = true; });
+/** The Esc key closes what lies on top: the list of the round button, the menu, a pin, a card, and then a building. While somebody types it only leaves the box. */
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || picking) return;
+  const typing = document.activeElement?.matches('input, textarea, select') && document.activeElement;
+  if (typing) return typing.blur();
+  if (!$('start').hidden) $('start').hidden = true;
+  else if (!$('views').hidden) FarmMap.menu(false);
+  else if ($('pin').childElementCount) FarmMap.unpick();
+  else if (document.body.classList.contains('carded')) closeCard();
+  else if ($('back').offsetWidth && $('back').textContent === 'Whole farm') $('back').click();
+});
 /** Opens a report: boxes for the photos, one for words, and the rest folded below. The camera waits for a tap. */
 async function newReport(report, at = {}) {
   $('start').hidden = true;
@@ -786,7 +796,7 @@ function hear(wait) {
   clearTimeout(hearing);
   hearing = setTimeout(async () => {
     if (document.hidden) return;                             // coming back starts it again
-    let next = Date.now() - used < 180000 ? 4000 : Date.now() - used < 3600000 ? 10000 : 60000;
+    let next = Date.now() - used < 180000 ? 3000 : Date.now() - used < 3600000 ? 10000 : 60000;
     if (can.includes('news') && Server.heard) try {
       const { news } = await Server.call('news', {}, 20000);
       if (news !== Server.heard && !picking) { Server.heard = news; await Promise.all([Places.refresh(true), FarmMap.refresh()]); }
@@ -794,7 +804,7 @@ function hear(wait) {
     hear(next);
   }, wait);
 }
-hear(4000);
+hear(3000);
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
