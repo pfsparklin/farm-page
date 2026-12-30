@@ -16,14 +16,14 @@ const REPORTS = {
   fence: { group: 'Problem', name: 'Fence or gate', kind: 'Problem', steps: ['The whole stretch', 'Close up'] },
   landscaping: { group: 'Problem', name: 'Landscaping', kind: 'Problem', rank: 'Low', steps: ['The whole bed or lawn', 'Close up'] },
   road: { group: 'Problem', name: 'Road or gravel', kind: 'Problem', steps: ['The stretch of road', 'Close up'] },
-  low: { group: 'Problem', name: 'Running low', kind: 'Problem', rank: 'Low', steps: ['What is left'] },
+  low: { group: 'Problem', name: 'Low supplies', was: 'Running low', kind: 'Problem', rank: 'Low', steps: ['What is left'] },
   tree: { group: 'Problem', name: 'Tree or branch', kind: 'Problem', steps: ['The whole tree', 'What it blocks'] },
   water: { group: 'Problem', name: 'Water or leak', kind: 'Problem', rank: 'High', steps: ['Where the water is', 'Where it comes in', 'The same spot outside'] },
-  blank: { group: 'Problem', name: 'Something else', plain: true, kind: 'Problem', steps: [] },
+  blank: { group: 'Problem', name: 'Other', plain: true, kind: 'Problem', steps: [] },
   // "type" is the group it has on the map, "indoors" that it belongs to a building, "also" the other words people look for it with.
   extinguisher: { group: 'Record', type: 'Safety', name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', indoors: true, also: 'FE', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
   firstaid: { group: 'Record', type: 'Safety', name: 'First aid kit', kind: 'First aid kit', needs: 'safety', indoors: true, also: 'bandages medical', steps: ['Place in room', 'Close up'] },
-  aed: { group: 'Record', type: 'Safety', name: 'Defibrillator', kind: 'Defibrillator', needs: 'safety', indoors: true, also: 'AED heart', hint: 'Dates on the pads and the battery, if you see them', steps: ['Place in room', 'Close up', 'Label with the dates'] },
+  aed: { group: 'Record', type: 'Safety', name: 'AED', kind: 'Defibrillator', needs: 'safety', indoors: true, also: 'defibrillator heart', hint: 'Dates on the pads and the battery, if you see them', steps: ['Place in room', 'Close up', 'Label with the dates'] },
   smoke: { group: 'Record', type: 'Safety', name: 'Smoke detector', kind: 'Smoke detector', needs: 'kinds', indoors: true, also: 'fire alarm carbon monoxide CO', hint: 'Its date, if you see one', steps: ['Where it is', 'Close up'] },
   shutoff: { group: 'Record', type: 'Water', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', also: 'valve shut off', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
   hydrant: { group: 'Record', type: 'Water', name: 'Yard hydrant', kind: 'Yard hydrant', needs: 'kinds', also: 'frost free pump faucet', hint: 'Does it work?', steps: ['Where it is', 'Close up'] },
@@ -39,10 +39,13 @@ const REPORTS = {
   outlet: { group: 'Record', type: 'Electrical', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, indoors: true, also: 'plug receptacle light', hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
   breaker: { group: 'Record', type: 'Electrical', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, indoors: true, also: 'fuse box', hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
   generator: { group: 'Record', type: 'Electrical', name: 'Generator', kind: 'Generator', needs: 'kinds', secret: true, indoors: true, also: 'backup power outage', hint: 'What does it power?', steps: ['Where it is', 'Label with the numbers'] },
-  item: { group: 'Record', name: 'Item for the inventory', short: 'Inventory item', kind: 'Item', needs: 'stock', indoors: true, also: 'tool equipment thing', hint: 'What is it?', steps: ['The whole thing', 'Label with the numbers'] },
-  note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', also: 'photo picture other', steps: [] },
+  item: { group: 'Record', name: 'Equipment or tool', kind: 'Item', needs: 'stock', indoors: true, also: 'inventory item thing', hint: 'What is it?', steps: ['The whole thing', 'Label with the numbers'] },
+  note: { group: 'Record', name: 'Note', plain: true, kind: 'Photo', also: 'photo picture other', steps: [] },
 };
 const RECORDED = Object.entries(REPORTS).filter(([, r]) => r.group === 'Record' && !r.plain);
+const kindName = k => k === 'Defibrillator' ? 'AED' : k;   // what the app calls a kind; the sheets keep their own word
+/** The words that a report starts with, by its kind now or by what the app called that before. */
+const leadOf = (r, t) => [r.name, r.was].find(n => n && (t === n || t.startsWith(n + ': '))) || '';
 const REPORT_OF = { Problem: 'blank', ...Object.fromEntries(RECORDED.map(([k, r]) => [r.kind, k])) };
 const PINNED = ['Problem', ...RECORDED.map(([, r]) => r.kind).filter(k => k !== 'Item' && k !== 'Extinguisher')];   // these get a pin by themselves
 const LEAD = new RegExp(`^(${RECORDED.map(([, r]) => r.kind).join('|')}): `);   // how the log says what kind it is, on a line of the sort "Photo"
@@ -50,6 +53,7 @@ const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === gr
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
+const SHIFT = { lat: -2.7 / 111030, lng: .8 / 86264 };   // 2.7 m south, .8 m east: how our map lies against a phone's location (measured with the laser survey, Dec 2026)
 const ON_FARM = 1500;      // metres from the nearest place; farther away, such as at home, the location says nothing
 
 let places = [], can = [], draft = null, spot = null, watching = null, lastSaved = null, lastEdited = false, busy = false, note = '';
@@ -115,7 +119,8 @@ let denied = false;
 function findSpot() {
   if (watching !== null || !navigator.geolocation) return;
   watching = navigator.geolocation.watchPosition(p => {
-    spot = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+    // The only place where a location comes in. From here on everything is in the map's own positions: the dot, the nearest place, what gets saved.
+    spot = { lat: p.coords.latitude + SHIFT.lat, lng: p.coords.longitude + SHIFT.lng, acc: p.coords.accuracy, at: Date.now() };
     denied = false;
     FarmMap.findable();
     // It fills in the place once. After that, and while they are choosing one, nothing here moves by itself.
@@ -369,7 +374,7 @@ function pictures(into, list) {
 
 // ---------- filling it in ----------
 // Places and rooms work the same: tap one and the others go away. Change brings them back, Add another keeps both.
-let reopened = '', typing = false;       // the list that Change or Add another opened again; "Something else" is open
+let reopened = '', typing = false;       // the list that Change or Add another opened again; "Other" is open
 const mine = what => { draft.auto = draft.auto.filter(x => x !== what); };   // changed by hand: no longer filled in for them
 const button = (text, onclick, more = {}) => el('button', { type: 'button', textContent: text, onclick, ...more });
 
@@ -475,7 +480,7 @@ function showPlaces() {
   const all = Places.roomsOf(draft.place).sort((a, b) => a.localeCompare(b));
   $('roomBox').hidden = !all.length;
   const rooms = choices('room', all, draft.rooms, list => { if (list[0] !== draft.rooms[0]) draft.tap = null; draft.rooms = list; });
-  if (rooms.open) $('room').append(button('Something else', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
+  if (rooms.open) $('room').append(button('Other', () => { typing = true; showPlaces(); $('other').focus(); }, { hidden: typing }));
   $('otherBox').hidden = !rooms.open || !typing;
   $('useOther').onclick = () => {
     const text = $('other').value.trim();
@@ -533,10 +538,10 @@ const pickKind = k => { $('kindBox').open = false; $('findKind').value = ''; bro
 let broad = null;                                          // the type that is open: null is the one of this report, '' is none
 function types(all) {
   const text = $('findKind').value.trim(), tile = (sign, words, tap, more) => { const b = button('', tap, { ariaLabel: words, ...more }), i = el('i', { innerHTML: sign.sign }); b.style = sign.tint; b.append(i, words); return b; };
-  const one = k => tile(FarmMap.signOf(REPORTS[k].kind), REPORTS[k].short || REPORTS[k].name, () => pickKind(k), { ariaPressed: String(k === draft.report) });
+  const one = k => tile(FarmMap.signOf(REPORTS[k].kind), REPORTS[k].name, () => pickKind(k), { ariaPressed: String(k === draft.report) });
   if (text && !$('findKind').hidden) {
     const { items } = Items.search(all, text, k => [[REPORTS[k].name, 4], [`${REPORTS[k].type || ''} ${REPORTS[k].also || ''}`, 2]], k => REPORTS[k].name);
-    return [items.length ? el('div', { className: 'found' }, ...items.slice(0, 8).map(one)) : el('p', { textContent: 'Nothing found. Try another word, or tap Just a note.' }), ...(items.length ? [] : [el('div', { className: 'found' }, ...all.filter(k => REPORTS[k].plain).map(one))])];
+    return [items.length ? el('div', { className: 'found' }, ...items.slice(0, 8).map(one)) : el('p', { textContent: 'Nothing found. Try another word, or tap Note.' }), ...(items.length ? [] : [el('div', { className: 'found' }, ...all.filter(k => REPORTS[k].plain).map(one))])];
   }
   const names = [...new Set(all.map(k => REPORTS[k].type).filter(Boolean))], open = broad ?? REPORTS[draft.report].type ?? '';
   return [el('div', { className: 'signs' }, ...names.map(t => tile(FarmMap.signOf(t), t, () => { broad = open === t ? '' : t; showKinds(); }, { ariaExpanded: String(open === t), ariaLabel: t })), ...all.filter(k => !REPORTS[k].type).map(k => { const b = one(k); if (open) b.ariaPressed = 'false'; return b; })),   // one outline at a time
@@ -825,8 +830,8 @@ const whenOf = w => [w.slice(0, 10) === day(new Date()) ? '' : new Date(w.slice(
 /** The words of a report without the kind that was put in front. */
 const wordsOf = e => {
   if (e.said !== undefined) return e.said.trim();
-  const { name, plain } = REPORTS[e.report] || {}, t = (e.note || '').trim();
-  return plain || !name ? t : t === name ? '' : t.startsWith(name + ': ') ? t.slice(name.length + 2) : t;
+  const r = REPORTS[e.report] || {}, t = (e.note || '').trim(), lead = r.plain ? '' : leadOf(r, t);
+  return lead ? t.slice(lead.length + 2) : t;
 };
 /** A report in a few words: what they wrote, or else what kind it is. */
 const called = e => {
@@ -841,7 +846,7 @@ function fromLog(l) {
   let note = room ? rest.slice(room.length + 2) : rest;
   if (lead === 'Extinguisher: ' && note === placeName(l.place)) note = '';
   const kind = lead ? lead.slice(0, -2) : l.kind, thing = Places.thingOf(l.id), first = Places.history(l.id).find(x => x[2] === 'Reported');
-  const report = (kind !== 'Problem' && REPORT_OF[kind]) || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const { group, plain, name } = REPORTS[k]; return group === 'Problem' && !plain && (note === name || note.startsWith(name + ': ')); }) || 'blank');
+  const report = (kind !== 'Problem' && REPORT_OF[kind]) || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const r = REPORTS[k]; return r.group === 'Problem' && !r.plain && leadOf(r, note); }) || 'blank');
   return { id: l.id, date: l.date, on: first?.[0] || l.date, at: new Date((first?.[0].replace(' ', 'T')) || l.date + 'T12:00').getTime(), place: l.place, room, rooms: room ? [room] : [], also: [], report, kind, note,
     thing: /^FE-/.test(thing?.id) ? thing.id : '', tap: thing && thing.lat !== null ? { lat: thing.lat, lng: thing.lng } : null, photos: [], logged: true, state: 'saved', remote: true };
 }
@@ -867,8 +872,8 @@ function mineOf(entries, gone = []) {
 }
 /** The kind that was put in front of the words, and the words. */
 const split = t => {
-  const name = Object.values(REPORTS).filter(r => !r.plain && r.group === 'Problem').map(r => r.name).find(n => t === n || t.startsWith(n + ': ')) || '';
-  return [name, (name ? t.slice(name.length + 2) : t).trim().replace(/\n\s*\n/g, '\n')];
+  const kind = Object.values(REPORTS).find(r => !r.plain && r.group === 'Problem' && leadOf(r, t));
+  return [kind?.name || '', (kind ? t.slice(leadOf(kind, t).length + 2) : t).trim().replace(/\n\s*\n/g, '\n')];
 };
 /** What happened, in words. */
 const SAYS = {
@@ -885,7 +890,7 @@ const SAYS = {
     return t === text && k !== kind ? `Kind changed to ${kind || 'something else'}` : text ? `Text changed to "${text}"` : 'Text removed';
   },
   Where: (a, b) => `Place changed from ${a} to ${b}`,
-  Kind: (a, b) => `Kind changed from ${a} to ${b}`,
+  Kind: (a, b) => `Kind changed from ${kindName(a)} to ${kindName(b)}`,
   Name: (a, b) => `Name changed to ${b}`,
   Spot: (a, b) => b ? `Spot changed to ${b.replace(/^\d+\.\s*/, '')}` : 'Spot removed',
   Condition: (a, b) => b ? `Condition changed to ${b.toLowerCase()}` : 'Condition removed',

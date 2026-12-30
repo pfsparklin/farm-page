@@ -13,7 +13,7 @@ const FarmMap = (() => {
     Safety: { color: '#d8383a', sign: sign('M12 2l8 3v6c0 5.2-3.3 9-8 11-4.7-2-8-5.8-8-11V5z'), kinds: {
       Extinguisher: ['Extinguishers', '#d8383a', sign('M9 9.5h6a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 15 22H9a1.5 1.5 0 0 1-1.5-1.5V11A1.5 1.5 0 0 1 9 9.5zM10.5 5.5h3v3h-3zM5 2.8h11.5v2.4H8.2L5.4 9.5 3.5 8.4z')],
       'First aid kit': ['First aid kits', '#f08a80', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 3h6.6v5.7H21v6.6h-5.7V21H8.7v-5.7H3V8.7h5.7z"/></svg>'],
-      Defibrillator: ['Defibrillators', '#8f1d2c', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>'],
+      Defibrillator: ['AEDs', '#8f1d2c', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4.6 16.2 1.5 12.6 1.5 8.5A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 10.5 2.8c0 4.1-3.1 7.7-10.5 13.5z"/><path class="bolt" d="M13.9 6.6l-5.6 6.7h3.2l-1.4 5 5.7-7h-3.3z"/></svg>'],
       'Smoke detector': ['Smoke detectors', '#f6b9b3', inked('M4 9.5h16v2a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM9 18.5v.5M12 18.5v2.5M15 18.5v.5M8 5.5h8')] } },
     Water: { color: '#3f97e8', sign: sign('M12 2c4 5.2 6.8 8.6 6.8 12.6a6.8 6.8 0 0 1-13.6 0C5.2 10.6 8 7.2 12 2z'), kinds: {
       'Water shutoff': ['Water shutoffs', '#14508f', inked('M2.5 14h19M12 14V6M7 6h10')],
@@ -31,13 +31,18 @@ const FarmMap = (() => {
       'Fence energizer': ['Fence energizers', '#d3a877', sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z')] } },
     Electrical: { color: '#a85bd0', sign: sign('M13.5 2L5 13.5h5.5L9 22l9-12h-6z'), kinds: {
       'Breaker panel': ['Breaker panels', '#7a35a3', inked('M5 2.5h14v19H5zM9 7h6M9 12h6M9 17h6')],
-      Generator: ['Generators', '#c98fe6', inked('M3 8h18v10H3zM7 8V5h7v3M6 18v2.5M18 18v2.5M12.8 10.2l-2.6 3h3.4l-2.4 2.8')] } }   // outlets, switches, lights and locks stay off the map: they belong in Plans
+      Generator: ['Generators', '#c98fe6', inked('M3 8h18v10H3zM7 8V5h7v3M6 18v2.5M18 18v2.5M12.8 10.2l-2.6 3h3.4l-2.4 2.8')],
+      Outlet: ['Outlets', '#dfc0f3', inked('M4 3h16v18H4zM9.5 7.5v3.5M14.5 7.5v3.5M10.5 16h3')],
+      Switch: ['Switches', '#4a1c68', inked('M6 2.5h12v19H6zM10.2 7.5h3.6v9h-3.6zM10.2 12h3.6')] } },
+    Locks: { color: '#5c6f82', sign: inked('M5 11h14v10H5zM8 11V7.5a4 4 0 0 1 8 0V11M12 15v2.5'), kinds: {
+      Lock: ['Locks', '#5c6f82', inked('M5 11h14v10H5zM8 11V7.5a4 4 0 0 1 8 0V11M12 15v2.5')] } }   // outlets, switches, lights and locks stay off the map: they belong in Plans
   };
   const KIND = { Problem: { many: 'To fix', color: '#b35c00', sign: '' }, 'Work done': { many: 'Work done', color: '#2e7d32', sign: '' }, Photo: { many: 'Photos', color: '#1f5f99', sign: '' } };
   for (const [group, g] of Object.entries(GROUPS)) for (const [k, [many, color, sign]] of Object.entries(g.kinds)) KIND[k] = { many, color, sign, group };
   const about = k => KIND[k] || KIND.Photo;
-  // The sign of a group or a kind, for the report. These three are never on the map.
-  const OFF = { Outlet: ['#c98fe6', inked('M4 3h16v18H4zM9.5 7.5v3.5M14.5 7.5v3.5M10.5 16h3')], Item: ['#c9a227', inked('M3 7.5l9-5 9 5v9l-9 5-9-5zM3 7.5l9 5 9-5M12 12.5v9')], Photo: ['#8b979c', inked('M5 3h14v18H5zM8.5 8h7M8.5 12h7M8.5 16h4')] };
+  const secret = t => ['Electrical', 'Locks'].includes(about(t.type).group);   // only Peter and Tyler get these. Nothing that starts at such a pin may end up in the shared sheets
+  // The sign of a group or a kind, for the report. These two are never on the map.
+  const OFF = { Item: ['#c9a227', inked('M3 7.5l9-5 9 5v9l-9 5-9-5zM3 7.5l9 5 9-5M12 12.5v9')], Photo: ['#8b979c', inked('M5 3h14v18H5zM8.5 8h7M8.5 12h7M8.5 16h4')] };
   const signFor = k => { const g = GROUPS[k], [color, sign] = g ? [g.color, g.sign] : OFF[k] || [about(k).color, about(k).sign]; return { tint: tint(color), sign }; };
   /** The color of a dot, and of the sign on it: dark where white would be hard to see. */
   const tint = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return `--dot:${c};--sign:${.2126 * r + .7152 * g + .0722 * b > .3 ? '#1d1b18' : '#fff'}`; };
@@ -456,7 +461,7 @@ const FarmMap = (() => {
     $('floors').replaceChildren(...topDown(id ? floorsOf(id) : []).map(f => el('button', { type: 'button', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; views(false); show(null); draw(); } })));
   }
 
-  const roomOf = t => drawnRooms().filter(r => r.name === t.sub && (t.place ? r.place === t.place : places.some(p => p.id === r.place && p.area === t.area)));
+  const roomOf = t => drawnRooms().filter(r => r.name === t.sub && (!t.floor || r.floor === t.floor || isYard(r)) && (t.place ? r.place === t.place : places.some(p => p.id === r.place && p.area === t.area)));
   /** Where it is on the map and in which room, worked out once for each thing. */
   function where(t) {
     const { spots } = facts(), key = [t.lat, t.lng, t.sub, t.place, t.area].join('|');
@@ -632,7 +637,7 @@ const FarmMap = (() => {
         q = tries[g.pick];
       }
       taken.push(around(q, number ? w : 9, 12));
-      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${(count(all) === 1 ? k : KIND[k].many).toLowerCase()}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t) + (t.guess ? ', not checked yet' : '');
+      const says = number ? `${place ? `${place.name}: ` : ''}${sorts.map(([k, all]) => `${count(all)} ${lower(count(all) === 1 ? kindName(k) : KIND[k].many)}${count(all) < all.length ? `, ${all.length - count(all)} missing` : ''}`).join(', ')} (${list.map(called).join(', ')})` : called(t) + (t.guess ? ', not checked yet' : '');
       const flag = !need && list.some(needs), wide = number ? Math.max(40, w * 2) : 40, team = GROUPS[about(t.type).group];
       const html = number ? `<b>${need ? `<u style="${tint(NEED)}">${list.length}</u>` : teams.map(([k, all]) => `<u style="${tint(k ? GROUPS[k].color : all.every(needs) ? NEED : about(all[0].type).color)}">${k ? signOf(k) : ''}${count(all)}</u>`).join('') + (flag ? '<i>!</i>' : '')}</b>`
         : `<b ${team ? `class="sign${t.guess ? ' guess' : ''}" ` : ''}style="${tint(need ? NEED : about(t.type).color)};--on:${need ? '#8a6100' : team?.color || about(t.type).color}">${about(t.type).sign}</b>`;
@@ -651,7 +656,7 @@ const FarmMap = (() => {
         const from = list.map(t => last.get(t)).find(Boolean);   // out of the bubble or the dot it was in
         slide(m.getElement().firstChild, from && point(from), q, { opacity: .3 });
         if (!from) m.getElement().firstChild.animate([{ opacity: 0 }, {}], 180);
-        if (!number) holdable(t, m.getElement());
+        if (!number && t.how === undefined) holdable(t, m.getElement());   // what was read from photos moves with its list
         pinned.set(key, p);
       } else {
         if (p.html !== html) { p.html = html; p.m.getElement().innerHTML = html; }
@@ -846,7 +851,7 @@ const FarmMap = (() => {
     return best;
   }
 
-  const called = t => /^FE-/.test(t.id) ? t.id : t.type;
+  const called = t => /^FE-/.test(t.id) ? t.id : kindName(t.type), lower = words => words.replace(/^[A-Z](?=[a-z])/, a => a.toLowerCase()), plainly = t => lower(kindName(t.type));
   /** Map views: a switch for what needs somebody, then one for each group. A group folds open to its kinds. When the app opens only "Needs attention" is on. */
   let filtersShown = '', unfolded = [], entire = '';          // "entire": the group that was just switched on, all of it
   function drawFilters() {
@@ -866,6 +871,7 @@ const FarmMap = (() => {
     $('filters').after($('satellite'));                    // out of the signs first, or it goes away with them
     const one = k => button(k, kinds.includes(k), set([k], !kinds.includes(k)), dot(about(k).color, about(k).sign), about(k).many);
     const groups = Object.entries(GROUPS).map(([name, g]) => [name, g, all.filter(k => about(k).group === name)]).filter(([, , own]) => own.length).map(([name, g, own]) => {
+      if (own.length === 1 && about(own[0]).many === name) return one(own[0]);   // a group with nothing to choose
       const on = own.some(k => kinds.includes(k)), is = unfolded.includes(name);
       const fold = el('button', { type: 'button', className: 'fold', ariaExpanded: String(is), onclick: () => { unfolded = is ? unfolded.filter(x => x !== name) : [...unfolded, name]; drawFilters(); } }, dot(g.color, g.sign), name);
       const whole = button('all ' + name, on, set(own, !on));
@@ -1055,11 +1061,11 @@ const FarmMap = (() => {
   /** The sign of a thing, as on the map. Only the Fancy look shows it. */
   const badge = t => { const i = el('i', { className: 'sg' + (t.guess ? ' ring' : '') }); i.style = tint(needs(t) ? NEED : about(t.type).color); i.innerHTML = about(t.type).sign; return i; };
   const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
-  const title = t => el('h2', { textContent: called(t) === t.type ? t.type : `${t.type} ${t.id}` });
+  const title = t => el('h2', { textContent: called(t) === t.id ? `${t.type} ${t.id}` : called(t) });
   /** The first lines of a card. In the Fancy look a job has its own words on top, and below how it stands. */
   function head(t) {
     const job = fancy() && t.type === 'Problem' && Places.jobFor(t.entry);
-    if (!job) return [badge(t), title(t), ...line('', whereOf(t)), ...line('', t.spot)];
+    if (!job) return [badge(t), title(t), ...line('', whereOf(t)), ...line('', t.spot), ...line('', t.where), ...line('How many', t.many), ...line('', secret(t) && t.guess && (t.how !== 'room' ? 'Not sure: worked out from photos.' : t.sub === 'Exterior' ? 'Somewhere outside. The exact spot is not known.' : 'Only the room is known, not the spot.'))];
     const what = asReport(job), text = what.note, short = shortOf(what);
     return [badge(t), el('h2', { textContent: short }), ...line('', whereOf(t)), ...line('', text !== short ? text : ''), ...line('', t.spot && !text.includes(t.spot) ? t.spot : ''), el('p', { className: 'soft', textContent: [job.rank, job.status.toLowerCase()].filter(Boolean).join(', ') })];
   }
@@ -1092,13 +1098,13 @@ const FarmMap = (() => {
   /** Something breaks, or something new is put in: a report that starts at this pin, with its place, room and spot. What is private stays out of it. */
   function again(t, group, says, words = '') {
     const place = homeOf(t)?.id;
-    if (!place || !can.includes('report') || GROUPS.Electrical.kinds[t.type] || t.type === 'Outlet') return [];
+    if (!place || !can.includes('report') || secret(t)) return [];
     return [el('button', { type: 'button', textContent: says, className: group === 'Problem' ? 'go ic-warn' : 'ic-pen', onclick: () => {
       show(null);
       newReport(plainOf(group), { place, rooms: Places.roomsOf(place).includes(t.sub) ? [t.sub] : [], ...(t.lat !== null && can.includes('spot') && { tap: { lat: t.lat, lng: t.lng } }), note: words, given: words, choose: group === 'Record' });
     } })];
   }
-  const broken = t => t.type === 'Problem' ? [] : again(t, 'Problem', 'Report a problem', /^FE-/.test(t.id) ? `Fire extinguisher ${t.id}: ` : `The ${t.type[0].toLowerCase()}${t.type.slice(1)}: `);
+  const broken = t => t.type === 'Problem' ? [] : again(t, 'Problem', 'Report a problem', /^FE-/.test(t.id) ? `Fire extinguisher ${t.id}: ` : `The ${plainly(t)}: `);
 
   /** Their own report behind this pin, open for changes: the words, the place, and whether it is a problem or a record. */
   const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', className: 'ic-pen', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
@@ -1109,7 +1115,7 @@ const FarmMap = (() => {
   /** Found: the pin becomes a solid one. Nothing there: it leaves the map. Undo asks again. */
   function answer(t, to) {
     const look = to => { t.guess = to !== 'found'; things = things.filter(x => x !== t); if (to !== 'nothing') things.push(t); };
-    const says = to === 'found' ? `${t.type}: found` : 'Taken off the map', undo = to !== 'open' && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => answer(t, 'open') });
+    const says = to === 'found' ? `${kindName(t.type)}: found` : 'Taken off the map', undo = to !== 'open' && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => answer(t, 'open') });
     look(to);
     show(null);
     if (undo) {
@@ -1156,8 +1162,8 @@ const FarmMap = (() => {
     open = t;
     peeked = null;
     $('pin').classList.remove('card');
-    $('pin').replaceChildren(...(t?.guess ? [badge(t), el('h2', { textContent: `Is there ${/^[AEIOU]/.test(t.type) ? 'an' : 'a'} ${t.type[0].toLowerCase()}${t.type.slice(1)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [...head(t), ...(wrong(t) ? line('Status', t.status) : []),
-      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => card(t) }), closer()] : []));
+    $('pin').replaceChildren(...(t?.guess && !secret(t) ? [badge(t), el('h2', { textContent: `Is there ${/^[AEIOU]/.test(kindName(t.type)) ? 'an' : 'a'} ${plainly(t)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [...head(t), ...(wrong(t) ? line('Status', t.status) : []),
+      ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...(t.how === undefined ? [el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => card(t) })] : []), closer()] : []));
     draw();
     if (t) reveal(where(t).at);
   }
@@ -1304,8 +1310,8 @@ const FarmMap = (() => {
   let sending = Promise.resolve();
   /** The pin is in its new spot at once, and the server hears about it meanwhile. Undo puts it back. */
   function drop(t, to, room = roomAt(t, to), back) {
-    const was = { lat: t.lat, lng: t.lng, sub: t.sub }, mine = t.moved = {};
-    Object.assign(t, to, room && { sub: room });
+    const was = { lat: t.lat, lng: t.lng, sub: t.sub, guess: t.guess }, mine = t.moved = {};
+    Object.assign(t, to, room && { sub: room }, secret(t) && { guess: false });
     const undo = !back && was.lat !== null && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => drop(t, { lat: was.lat, lng: was.lng }, was.sub, true) });
     if (undo) setTimeout(() => undo.remove(), 10000);
     show(t, undo);
