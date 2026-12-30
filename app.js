@@ -20,19 +20,33 @@ const REPORTS = {
   tree: { group: 'Problem', name: 'Tree or branch', kind: 'Problem', steps: ['The whole tree', 'What it blocks'] },
   water: { group: 'Problem', name: 'Water or leak', kind: 'Problem', rank: 'High', steps: ['Where the water is', 'Where it comes in', 'The same spot outside'] },
   blank: { group: 'Problem', name: 'Something else', plain: true, kind: 'Problem', steps: [] },
-  extinguisher: { group: 'Record', name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
-  firstaid: { group: 'Record', name: 'First aid kit', kind: 'First aid kit', needs: 'safety', steps: ['Place in room', 'Close up'] },
-  aed: { group: 'Record', name: 'Defibrillator', kind: 'Defibrillator', needs: 'safety', hint: 'Dates on the pads and the battery, if you see them', steps: ['Place in room', 'Close up', 'Label with the dates'] },
-  outlet: { group: 'Record', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
-  breaker: { group: 'Record', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
-  shutoff: { group: 'Record', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
-  item: { group: 'Record', name: 'Item for the inventory', kind: 'Item', needs: 'stock', hint: 'What is it?', steps: ['The whole thing', 'Label with the numbers'] },
-  note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', steps: [] },
+  // "type" is the group it has on the map, "indoors" that it belongs to a building, "also" the other words people look for it with.
+  extinguisher: { group: 'Record', type: 'Safety', name: 'Fire extinguisher', kind: 'Extinguisher', needs: 'extinguisher', indoors: true, also: 'FE', steps: ['Place in room', 'Close up of tank', 'Close up of label'] },
+  firstaid: { group: 'Record', type: 'Safety', name: 'First aid kit', kind: 'First aid kit', needs: 'safety', indoors: true, also: 'bandages medical', steps: ['Place in room', 'Close up'] },
+  aed: { group: 'Record', type: 'Safety', name: 'Defibrillator', kind: 'Defibrillator', needs: 'safety', indoors: true, also: 'AED heart', hint: 'Dates on the pads and the battery, if you see them', steps: ['Place in room', 'Close up', 'Label with the dates'] },
+  smoke: { group: 'Record', type: 'Safety', name: 'Smoke detector', kind: 'Smoke detector', needs: 'kinds', indoors: true, also: 'fire alarm carbon monoxide CO', hint: 'Its date, if you see one', steps: ['Where it is', 'Close up'] },
+  shutoff: { group: 'Record', type: 'Water', name: 'Water shutoff', kind: 'Water shutoff', needs: 'shutoff', also: 'valve shut off', hint: 'What does it turn off?', steps: ['Where it is', 'Close up of the valve'] },
+  hydrant: { group: 'Record', type: 'Water', name: 'Yard hydrant', kind: 'Yard hydrant', needs: 'kinds', also: 'frost free pump faucet', hint: 'Does it work?', steps: ['Where it is', 'Close up'] },
+  spigot: { group: 'Record', type: 'Water', name: 'Spigot', kind: 'Spigot', needs: 'kinds', also: 'faucet hose bib tap', hint: 'Does it work?', steps: ['Where it is', 'Close up'] },
+  waterer: { group: 'Record', type: 'Water', name: 'Waterer', kind: 'Waterer', needs: 'kinds', also: 'trough tank horse', hint: 'Who drinks from it?', steps: ['Where it is', 'Close up'] },
+  well: { group: 'Record', type: 'Water', name: 'Well', kind: 'Well', needs: 'kinds', also: 'pump', hint: 'What does it supply?', steps: ['Where it is', 'Close up'] },
+  heater: { group: 'Record', type: 'Water', name: 'Water heater', kind: 'Water heater', needs: 'kinds', indoors: true, also: 'hot tankless boiler', hint: 'Gas or electric?', steps: ['Where it is', 'Label with the numbers'] },
+  minisplit: { group: 'Record', type: 'HVAC', name: 'Mini split', kind: 'Mini split', needs: 'kinds', indoors: true, also: 'heating cooling AC air conditioner heat pump', hint: 'What does it heat and cool?', steps: ['Where it is', 'Label with the numbers'] },
+  thermostat: { group: 'Record', type: 'HVAC', name: 'Thermostat', kind: 'Thermostat', needs: 'kinds', indoors: true, also: 'heating cooling temperature', hint: 'What does it control?', steps: ['Where it is', 'Close up'] },
+  unit: { group: 'Record', type: 'HVAC', name: 'Outdoor unit', kind: 'Outdoor unit', needs: 'kinds', indoors: true, also: 'heating cooling AC air conditioner condenser heat pump', hint: 'What does it heat and cool?', steps: ['Where it is', 'Label with the numbers'] },
+  gate: { group: 'Record', type: 'Fences', name: 'Gate', kind: 'Gate', needs: 'kinds', also: 'door', hint: 'Where does it lead?', steps: ['The whole gate', 'Hinges and latch'] },
+  energizer: { group: 'Record', type: 'Fences', name: 'Fence energizer', kind: 'Fence energizer', needs: 'kinds', also: 'charger electric shocker', hint: 'Which fence does it power?', steps: ['Where it is', 'Close up'] },
+  outlet: { group: 'Record', type: 'Electrical', name: 'Outlet or switch', kind: 'Outlet', needs: 'breakers', secret: true, indoors: true, also: 'plug receptacle light', hint: 'Which breaker is it on?', steps: ['The wall it is on', 'Close up'] },
+  breaker: { group: 'Record', type: 'Electrical', name: 'Breaker panel', kind: 'Breaker panel', needs: 'breakers', secret: true, indoors: true, also: 'fuse box', hint: 'Which panel is it?', steps: ['The whole panel', 'Close up of the labels'] },
+  generator: { group: 'Record', type: 'Electrical', name: 'Generator', kind: 'Generator', needs: 'kinds', secret: true, indoors: true, also: 'backup power outage', hint: 'What does it power?', steps: ['Where it is', 'Label with the numbers'] },
+  item: { group: 'Record', name: 'Item for the inventory', short: 'Inventory item', kind: 'Item', needs: 'stock', indoors: true, also: 'tool equipment thing', hint: 'What is it?', steps: ['The whole thing', 'Label with the numbers'] },
+  note: { group: 'Record', name: 'Just a note', plain: true, kind: 'Photo', also: 'photo picture other', steps: [] },
 };
-const PINNED = ['Problem', 'Outlet', 'Breaker panel', 'Water shutoff', 'First aid kit', 'Defibrillator'];   // these get a pin by themselves
-const REPORT_OF = { Problem: 'blank', Outlet: 'outlet', 'Breaker panel': 'breaker', 'Water shutoff': 'shutoff', 'First aid kit': 'firstaid', Defibrillator: 'aed', Item: 'item', Extinguisher: 'extinguisher' };
-const LEAD = /^(Outlet|Breaker panel|Water shutoff|First aid kit|Defibrillator|Item|Extinguisher): /;   // how the log says what kind it is
-const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === group && (!REPORTS[k].needs || can.includes(REPORTS[k].needs)));
+const RECORDED = Object.entries(REPORTS).filter(([, r]) => r.group === 'Record' && !r.plain);
+const REPORT_OF = { Problem: 'blank', ...Object.fromEntries(RECORDED.map(([k, r]) => [r.kind, k])) };
+const PINNED = ['Problem', ...RECORDED.map(([, r]) => r.kind).filter(k => k !== 'Item' && k !== 'Extinguisher')];   // these get a pin by themselves
+const LEAD = new RegExp(`^(${RECORDED.map(([, r]) => r.kind).join('|')}): `);   // how the log says what kind it is, on a line of the sort "Photo"
+const usable = group => Object.keys(REPORTS).filter(k => REPORTS[k].group === group && (!REPORTS[k].needs || can.includes(REPORTS[k].needs)) && (!REPORTS[k].secret || can.includes('breakers')));
 const NEAR = 6;            // place buttons shown; the rest are in the list
 const MAX_SIDE = 2560;     // pixels on the photo's long side: labels stay readable, and it sends on weak signal
 const GOOD_FIX = 100;      // metres; a rougher location than this is not written down
@@ -157,7 +171,7 @@ const fresh = (more = {}) => {
   return { id: hex(4), at: now.getTime(), date: day(now), report: 'blank', place: null, also: [], rooms: [], kind, rank, note: '', photos: [], step: null, seen: 0,
     auto: ['kind', 'rank', ...(more.place ? ['place'] : []), ...(more.rooms?.length ? ['room'] : [])], ...more };
 };
-const start = more => { reopened = ''; typing = false; $('other').value = ''; return fresh(more); };
+const start = more => { reopened = ''; broad = null; $('findKind').value = ''; typing = false; $('other').value = ''; return fresh(more); };
 const steps = () => draft.edit ? [] : REPORTS[draft.report].steps;   // a saved report asks for nothing more
 /** Another type for the report that is open: it fills in what it knows, but never over their own pick. */
 function retype(report) {
@@ -283,7 +297,7 @@ function fillPlace() {
 function guessPlace() {
   const here = freshSpot();
   if (!here || here.acc > GOOD_FIX) return null;
-  const field = here.acc <= 25 && !['Extinguisher', 'Outlet', 'Breaker panel', 'First aid kit', 'Defibrillator', 'Item'].includes(draft.kind) && FarmMap.under(here);
+  const field = here.acc <= 25 && !REPORTS[draft.report].indoors && FarmMap.under(here);
   if (field) return field;
   const near = places.filter(p => p.type === 'Building' && p.lat !== null).map(p => ({ id: p.id, m: metres(here, p) })).sort((a, b) => a.m - b.m);
   const last = JSON.parse(localStorage.getItem('lastUnit') || 'null');
@@ -511,8 +525,25 @@ function changed() {
     (!same('tap') || ((moved || !same('kind')) && PINNED.includes(b.kind))) && 'pin'].filter(Boolean);
 }
 /** Whether closing this report would lose something. */
-const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !['', (draft.given || '').trim()].includes(draft.note.trim());
+const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !['', (draft.given || '').trim()].includes(draft.note.trim()) || !!(draft.tap && !draft.given && REPORTS[draft.report].type);   // a gate that was put on the map counts, words or not
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.startsWith('Add a')) say(''); };
+
+const pickKind = k => { $('kindBox').open = false; $('findKind').value = ''; broad = null; retype(k); };
+/** What can be recorded: a sign for each broad type, as on the map. A tap on one shows its kinds below, so nothing above moves. Typing goes past them. */
+let broad = null;                                          // the type that is open: null is the one of this report, '' is none
+function types(all) {
+  const text = $('findKind').value.trim(), tile = (sign, words, tap, more) => { const b = button('', tap, { ariaLabel: words, ...more }), i = el('i', { innerHTML: sign.sign }); b.style = sign.tint; b.append(i, words); return b; };
+  const one = k => tile(FarmMap.signOf(REPORTS[k].kind), REPORTS[k].short || REPORTS[k].name, () => pickKind(k), { ariaPressed: String(k === draft.report) });
+  if (text && !$('findKind').hidden) {
+    const { items } = Items.search(all, text, k => [[REPORTS[k].name, 4], [`${REPORTS[k].type || ''} ${REPORTS[k].also || ''}`, 2]], k => REPORTS[k].name);
+    return [items.length ? el('div', { className: 'found' }, ...items.slice(0, 8).map(one)) : el('p', { textContent: 'Nothing found. Try another word, or tap Just a note.' }), ...(items.length ? [] : [el('div', { className: 'found' }, ...all.filter(k => REPORTS[k].plain).map(one))])];
+  }
+  const names = [...new Set(all.map(k => REPORTS[k].type).filter(Boolean))], open = broad ?? REPORTS[draft.report].type ?? '';
+  return [el('div', { className: 'signs' }, ...names.map(t => tile(FarmMap.signOf(t), t, () => { broad = open === t ? '' : t; showKinds(); }, { ariaExpanded: String(open === t), ariaLabel: t })), ...all.filter(k => !REPORTS[k].type).map(k => { const b = one(k); if (open) b.ariaPressed = 'false'; return b; })),   // one outline at a time
+    ...(names.includes(open) ? [el('div', { className: 'signs own', role: 'group', ariaLabel: open }, ...all.filter(k => REPORTS[k].type === open).map(one))] : [])];
+}
+$('findKind').oninput = () => showKinds();
+$('findKind').onkeydown = e => { if (e.key !== 'Enter') return; const found = $('kind').querySelectorAll('.found button'); e.target.blur(); if (e.target.value.trim() && found.length === 1) found[0].click(); };
 
 const plainOf = group => usable(group).find(k => REPORTS[k].plain);
 /** What it is, in one line. Opened: the two groups, and the kinds of this one. A kind folds it again. */
@@ -521,7 +552,9 @@ function showKinds() {
   $('kindBox').hidden = !!draft.edit && unit(draft.report);   // an extinguisher has its own list, so it stays one
   $('kindNow').textContent = !plain ? name : all.length > 1 ? 'pick one' : name;
   $('groups').replaceChildren(...GROUPS.filter(g => !draft.edit || !secret || g === group).map(g => button(g, () => { if (g !== group) retype(plainOf(g)); }, { ariaPressed: String(g === group) })));
-  $('kind').replaceChildren(...(all.length > 1 ? all : []).map(k => button(REPORTS[k].name, () => { $('kindBox').open = false; retype(k); }, { ariaPressed: String(k === draft.report) })));
+  $('findKind').hidden = group !== 'Record' || all.length < 9;
+  $('kind').classList.toggle('typed', group === 'Record');
+  $('kind').replaceChildren(...(all.length < 2 ? [] : group === 'Record' ? types(all) : all.map(k => button(REPORTS[k].name, () => pickKind(k), { ariaPressed: String(k === draft.report) }))));
   $('secret').hidden = !secret;
   $('note').placeholder = REPORTS[draft.report].hint || 'Write a note';
   $('rankBox').hidden = draft.kind !== 'Problem' || !can.includes('report');
@@ -556,7 +589,8 @@ async function keep(fixed) {
     if (!draft) return;
     if (draft.kind === 'Extinguisher' && !draft.photos.length) return say('Add a photo.');
     if (draft.kind === 'Item' && !draft.note.trim()) return say('Write what it is.');
-    if (!draft.photos.length && !(can.includes('report') && draft.note.trim() && worth())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
+    const enough = !draft.edit && can.includes('kinds') && REPORTS[draft.report].type && PINNED.includes(draft.kind) && can.includes('spot') && (draft.tap || pinSpot(written().room));   // a gate on the map needs no words
+    if (!draft.photos.length && !enough && !(can.includes('report') && draft.note.trim() && worth())) return say(can.includes('report') ? 'Add a photo or a few words.' : 'Add a photo.');
     if (draft.kind === 'Photo' && !draft.photos.length) draft.kind = 'Note';
     const words = written(), here = !draft.edit && freshSpot(), ok = here && here.acc <= GOOD_FIX;
     // Something to fix, an outlet or a shutoff gets a pin even when nobody tapped the map: in its room, or where the phone is.
@@ -802,7 +836,7 @@ const called = e => {
 const shortOf = called;                 // map.js has a "called" of its own
 /** A line of the Farm Log as a report. */
 function fromLog(l) {
-  const lead = (l.note.match(LEAD) || [''])[0], rest = l.note.slice(lead.length);
+  const lead = (l.kind === 'Photo' && l.note.match(LEAD) || [''])[0], rest = l.note.slice(lead.length);
   const room = Places.roomsOf(l.place).filter(x => rest.startsWith(x + ': ')).sort((x, y) => y.length - x.length)[0] || '';
   let note = room ? rest.slice(room.length + 2) : rest;
   if (lead === 'Extinguisher: ' && note === placeName(l.place)) note = '';
@@ -833,7 +867,7 @@ function mineOf(entries, gone = []) {
 }
 /** The kind that was put in front of the words, and the words. */
 const split = t => {
-  const name = Object.values(REPORTS).filter(r => !r.plain).map(r => r.name).find(n => t === n || t.startsWith(n + ': ')) || '';
+  const name = Object.values(REPORTS).filter(r => !r.plain && r.group === 'Problem').map(r => r.name).find(n => t === n || t.startsWith(n + ': ')) || '';
   return [name, (name ? t.slice(name.length + 2) : t).trim().replace(/\n\s*\n/g, '\n')];
 };
 /** What happened, in words. */

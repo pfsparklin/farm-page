@@ -215,7 +215,7 @@ const Places = (() => {
 
         const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box && r.floor !== 'Outside').map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
-    const log = work.log.filter(l => room ? l.place === id && (l.note.replace(LEAD, '').startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
+    const log = work.log.filter(l => room ? l.place === id && ((l.kind === 'Photo' ? l.note.replace(LEAD, '') : l.note).startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const owned = (work.items || []).filter(inside(p, room));
     const late = t => t.service && new Date(t.service) < new Date();

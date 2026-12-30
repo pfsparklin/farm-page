@@ -22,7 +22,7 @@ const FarmMap = (() => {
       Waterer: ['Waterers', '#7dbbf5', inked('M3 9h18l-2 10H5zM7 13.5c1.7-1.5 3.3 1.5 5 0s3.3 1.5 5 0')],
       Well: ['Wells', '#b9dcfb', inked('M4 11h16M6 11v9h12v-9M7 11V5l5-3 5 3v6M12 5v4')],
       'Water heater': ['Water heaters', '#0b3157', inked('M7 2.5h10v19H7zM12 17.5c-2.2 0-3-1.4-3-2.8 0-1.8 1.8-2.6 2.4-4.7 1.9 1.2 3.6 2.8 3.6 4.7 0 1.6-1 2.8-3 2.8z')] } },
-    'Heating and cooling': { short: 'Heat & cool', color: '#0f9d8f', sign: inked('M12 2v20M3.4 7l17.2 10M20.6 7L3.4 17'), kinds: {
+    HVAC: { color: '#0f9d8f', sign: inked('M12 2v20M3.4 7l17.2 10M20.6 7L3.4 17'), kinds: {
       'Mini split': ['Mini splits', '#0f9d8f', inked('M3 5h18v7H3zM6.5 9h8M7 15.5c0 2-1.5 2-1.5 4M12 15.5v4M17 15.5c0 2 1.5 2 1.5 4')],
       Thermostat: ['Thermostats', '#8fdcd2', inked('M12 14.5V6a2.5 2.5 0 0 0-5 0v8.5a4.5 4.5 0 1 0 5 0zM9.5 9v8.5M15.5 6h4M15.5 10h3')],
       'Outdoor unit': ['Outdoor units', '#0a5f57', inked('M3 4.5h18v15H3zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 7.5v9M7.5 12h9')] } },
@@ -36,6 +36,9 @@ const FarmMap = (() => {
   const KIND = { Problem: { many: 'To fix', color: '#b35c00', sign: '' }, 'Work done': { many: 'Work done', color: '#2e7d32', sign: '' }, Photo: { many: 'Photos', color: '#1f5f99', sign: '' } };
   for (const [group, g] of Object.entries(GROUPS)) for (const [k, [many, color, sign]] of Object.entries(g.kinds)) KIND[k] = { many, color, sign, group };
   const about = k => KIND[k] || KIND.Photo;
+  // The sign of a group or a kind, for the report. These three are never on the map.
+  const OFF = { Outlet: ['#c98fe6', inked('M4 3h16v18H4zM9.5 7.5v3.5M14.5 7.5v3.5M10.5 16h3')], Item: ['#c9a227', inked('M3 7.5l9-5 9 5v9l-9 5-9-5zM3 7.5l9 5 9-5M12 12.5v9')], Photo: ['#8b979c', inked('M5 3h14v18H5zM8.5 8h7M8.5 12h7M8.5 16h4')] };
+  const signFor = k => { const g = GROUPS[k], [color, sign] = g ? [g.color, g.sign] : OFF[k] || [about(k).color, about(k).sign]; return { tint: tint(color), sign }; };
   /** The color of a dot, and of the sign on it: dark where white would be hard to see. */
   const tint = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return `--dot:${c};--sign:${.2126 * r + .7152 * g + .0722 * b > .3 ? '#1d1b18' : '#fff'}`; };
   const DAY = {   // back to front. Buildings stand out, everything else stays pale.
@@ -886,7 +889,7 @@ const FarmMap = (() => {
         unfolded = !on && opens ? [name] : unfolded.filter(x => x !== name);
         entire = on ? '' : name;
         set(own, !on)();
-      }, g.color, g.sign, g.short || name, name);
+      }, g.color, g.sign, name, name);
       if (opens) b.ariaExpanded = String(is);
       return b;
     });
@@ -1388,5 +1391,5 @@ const FarmMap = (() => {
     const p = places.find(p => p.id === id);
     return p && p.lat !== null ? { lat: p.lat, lng: p.lng } : null;
   }
-  return { visit, findable, whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown, doorsOf };
+  return { signOf: signFor, visit, findable, whole, looking, unpick: () => { if (map) show(null); }, under, spotFor, pinMap, menu: views, zoomBy: by => { map._move(map.getCenter(), map.getZoom() + by); step(); }, refresh, show: shown, doorsOf };
 })();

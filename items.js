@@ -137,22 +137,23 @@ const Items = (() => {
     return Math.min(3, ...row.slice(Math.max(1, a.length - 1)));
   }
   /** What there is to look through: the name counts most, then where it is and its numbers, then the note. */
-  const bookOf = i => [[i.name, 4], [`${i.model} ${i.type} ${where(i)} ${spot(i)} ${i.state}`, 2], [i.note, 1]].map(([t, worth]) => { const text = plain(t); return { text, words: text.split(/[^a-z0-9]+/).filter(Boolean), tight: tight(text), worth }; });
+  const wordsOf = i => [[i.name, 4], [`${i.model} ${i.type} ${where(i)} ${spot(i)} ${i.state}`, 2], [i.note, 1]];
+  const bookOf = lines => lines.map(([t, worth]) => { const text = plain(t); return { text, words: text.split(/[^a-z0-9]+/).filter(Boolean), tight: tight(text), worth }; });
   /** How well one word fits one item: at the start of a word, inside one, or with the spaces left out. 0: not at all. */
   function hit(word, book) {
     const w = tight(word), parts = w.match(/[a-z]+|\d+/g) || [];
     return Math.max(0, ...book.map(({ text, words, tight, worth }) => worth * (words.some(x => x.startsWith(w)) ? 1 : text.includes(word) ? .8 : (w.length > 3 || /\d/.test(w) && w.length > 2) && tight.includes(w) ? .9 : parts.length > 1 && parts.every(p => words.includes(p)) ? .7 : 0)));
   }
   const near = (word, book) => { const most = word.length > 6 ? 2 : 1; return word.length < 4 || /\d/.test(word) ? 0 : Math.max(0, ...book.map(({ words, worth }) => worth * .5 * Number(words.some(x => x[0] === word[0] && wrong(word, x) <= most || x.length > 3 && wrong(word, x) <= 1)))); };
-  /** The items for what was typed, best first. When nothing has all the words, those with the most of them. */
-  function search(list, typed) {
+  /** The items for what was typed, best first. The report looks through its kinds with it too. When nothing has all the words, those with the most of them. */
+  function search(list, typed, lines = wordsOf, name = short) {
     let text = plain(typed);
     for (const [from, to] of ALSO) text = text.replace(from, to);
     const said = text.split(/[\s,/]+/).filter(tight), few = said.filter(w => !SMALL.includes(w)), words = few.length ? few : said;
-    const books = list.map(bookOf), scores = words.map(w => { const all = books.map(b => hit(w, b)); return all.some(Boolean) ? all : books.map(b => near(w, b)); });   // a typo only when the word is nowhere as they typed it
+    const books = list.map(i => bookOf(lines(i))), scores = words.map(w => { const all = books.map(b => hit(w, b)); return all.some(Boolean) ? all : books.map(b => near(w, b)); });   // a typo only when the word is nowhere as they typed it
     const found = list.map((i, n) => ({ i, has: scores.filter(s => s[n]).length, points: scores.reduce((sum, s) => sum + s[n], 0) })).filter(f => f.has);
     const most = Math.max(0, ...found.map(f => f.has));
-    return { all: most === words.length, items: found.filter(f => f.has === most).sort((a, b) => b.points - a.points || inOrder(short(a.i), short(b.i))).map(f => f.i) };
+    return { all: most === words.length, items: found.filter(f => f.has === most).sort((a, b) => b.points - a.points || inOrder(name(a.i), name(b.i))).map(f => f.i) };
   }
 
   $('stateBy').append(...Object.keys(STATES).map(k => button(STATES[k], () => hold($('stateBy').parentElement, () => { only = k; page(); }))));

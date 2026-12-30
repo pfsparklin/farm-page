@@ -40,6 +40,8 @@
 .fancy #note { padding: .7rem .9rem; }
 .fancy #card .choices button[aria-pressed=true], .fancy #kind button[aria-pressed=true] { background: var(--on); color: var(--ink); }
 .fancy .choices button[aria-pressed=false], .fancy #kind button[aria-pressed=false] { background: var(--bar); box-shadow: var(--shine); }
+.fancy #card #kind.typed button { border: 0; border-radius: 13px; background: var(--bar); }
+.fancy #card #kind.typed button:is([aria-pressed=true], [aria-expanded=true]) { box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--dot) 72%, var(--ink)); }
 /* Two or three words in one bar. */
 .fancy #card .onlyBy, .fancy #groups { border: 0; border-radius: 12px; background: var(--bar); box-shadow: var(--shine); padding: 3px; gap: 3px; }
 .fancy .onlyBy button, .fancy #groups button { border: 0; border-radius: 9px; }
