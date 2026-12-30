@@ -64,8 +64,21 @@ const Places = (() => {
     return [el('ul', { className: 'breakers' }, ...all.map(([n, what, amps, when]) => el('li', {}, el('b', { textContent: n }), el('span', { textContent: what || 'Not labeled' }), el('small', { textContent: [amps && amps + ' A', when && 'tested ' + when].filter(Boolean).join(', ') })))),
       ...line(tested === all.length ? '' : tested ? 'Without a test date, it is only what the label says.' : 'This is what the labels say. Not tested yet.')];
   }
+  /** What was taken off the map because it isn't there any more. Its photos stay, and it can go back. */
+  function goneAt(p, room) {
+    const some = (work.gone || []).filter(t => t.place ? t.place === p.id && (!room || t.sub === room) : inside(p, room)(t));
+    return some.length ? [fold('gone', 'No longer here', ...some.map(t => {
+      const says = el('p', { role: 'status' }), back = el('button', { type: 'button', textContent: 'Put it back on the map', onclick: async () => {
+        back.disabled = true;
+        says.textContent = '';
+        try { await waiting(Server.call('gone', { id: t.id, back: true })); got = 0; await refresh(true); FarmMap.refresh(); }
+        catch (err) { says.textContent = err.stop ? err.message : 'Not saved. This needs signal.'; back.disabled = false; }
+      } });
+      return fold('gone' + t.id, [/^FE-/.test(t.id) ? t.id : kindName(t.type), !room && t.sub !== 'General' && t.sub, t.on && 'since ' + whenOf(t.on).replace('Today', 'today')].filter(Boolean).join(', '), ...line(t.spot), ...(t.entry ? photosButton(t.entry) : []), back, says);
+    }))] : [];
+  }
   /** The breaker panels of a place, from the log, so one without a pin is there too. */
-  const panelsAt = (id, room) => work.log.filter(l => l.place === id && l.note.startsWith('Breaker panel: ')).map(l => {
+  const panelsAt = (id, room) => work.log.filter(l => l.place === id && l.note.startsWith('Breaker panel: ') && !(work.gone || []).some(t => t.entry === l.id)).map(l => {
     const rest = l.note.slice(15), sub = roomsOf(id).find(r => rest.startsWith(r + ': ')) || '';
     return { entry: l.id, sub, spot: sub ? rest.slice(sub.length + 2) : rest };
   }).filter(t => !room || t.sub === room);
@@ -232,6 +245,7 @@ const Places = (() => {
       ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [kindName(k), t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
       ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
+      ...goneAt(p, room),
       ...(!room && work.plans[id] ? [el('a', { className: 'open', href: work.plans[id], target: '_blank', rel: 'noopener', textContent: 'Plans' })] : []),
       ...(room ? renameRoom(p, room) : []));
     box.querySelectorAll('details').forEach(d => { if (were.has(d.dataset.key)) d.open = true; });
@@ -240,5 +254,5 @@ const Places = (() => {
   /** The place a job of the Task Tracker belongs to. */
   const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
-  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => work.things.find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
+  return { load, refresh, list, page, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

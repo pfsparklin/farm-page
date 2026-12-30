@@ -880,6 +880,7 @@ const SAYS = {
   Reported: (a, b) => b === 'fixed' ? 'Reported, already fixed' : 'Reported',
   Pin: (a, b) => a && b ? 'Pin moved' : b ? 'Pin placed' : 'Pin removed',
   Photo: () => 'Photo added',
+  'On the map': (a, b) => ([a, b].find(x => /^FE-/.test(x)) || '').replace(/.$/, '$&: ') + (b ? 'Put back on the map' : 'No longer there, taken off the map'),
   Update: (a, b) => `Note: ${b}`,
   Deleted: () => 'Deleted',
   'Brought back': () => 'Brought back',

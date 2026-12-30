@@ -248,6 +248,7 @@ const FarmMap = (() => {
     letterSize();
     map.on('click', e => { if (near() && !peeked && !open) { const { place, room } = whereIs(e.latlng); peek(place, room, e.latlng); } else show(null); });   // open ground close by is a spot too
     map.on('moveend rotateend', () => setTimeout(settle));
+    $('map').addEventListener('click', land_, true);
     say('');
     sketch();
     await look();
@@ -458,7 +459,7 @@ const FarmMap = (() => {
     if (key === floorsShown) return;
     floorsShown = key;
     menu.lastChild.textContent = id ? floorNow(id) : '';
-    $('floors').replaceChildren(...topDown(id ? floorsOf(id) : []).map(f => el('button', { type: 'button', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; views(false); show(null); draw(); } })));
+    $('floors').replaceChildren(...topDown(id ? floorsOf(id) : []).map(f => el('button', { type: 'button', textContent: f, ariaPressed: String(f === floorNow(id)), onclick: () => { floors[id] = f; views(false); if (!placing) show(null); draw(); } })));
   }
 
   const roomOf = t => drawnRooms().filter(r => r.name === t.sub && (!t.floor || r.floor === t.floor || isYard(r)) && (t.place ? r.place === t.place : places.some(p => p.id === r.place && p.area === t.area)));
@@ -1109,6 +1110,70 @@ const FarmMap = (() => {
   /** Their own report behind this pin, open for changes: the words, the place, and whether it is a problem or a record. */
   const change = t => ownReport(t.entry) ? [el('button', { type: 'button', textContent: 'Edit', className: 'ic-pen', onclick: async e => { await editPin(t, e.target); if (draft) show(null); } })] : [];
 
+  // ---------- no longer here ----------
+  let placing = null;                                      // the thing whose new spot is being picked: the next tap on the map is that spot
+  const lifting = t => can.includes('gone') && t.type !== 'Problem' && t.how === undefined ? [el('button', { type: 'button', textContent: 'No longer here', className: 'ic-x', onclick: () => went(t) })] : [];
+  /** Asks what happened to it. Nothing changes until one of the two is tapped. */
+  function went(t) {
+    $('pin').classList.remove('card');
+    $('pin').replaceChildren(badge(t), title(t), ...line('', whereOf(t)), ...line('', 'What happened to it? Its report and photos stay either way.'),
+      el('button', { type: 'button', textContent: 'Moved', className: 'ic-pin', onclick: () => seek(t) }), el('button', { type: 'button', textContent: 'Removed', className: 'ic-x', onclick: () => take(t) }), closer());
+    reveal(where(t).at);
+  }
+  function seek(t) {
+    placing = t;
+    $('pin').replaceChildren(el('h2', { textContent: 'Tap its new spot' }), ...line('', 'For a spot in a building, zoom in until you see the rooms.'), el('button', { type: 'button', textContent: 'Cancel', className: 'ic-undo', onclick: () => show(t) }));
+  }
+  /** Comes close to a spot. A building fills the part of the screen above the card. */
+  function closer_(at, id) {
+    const all = shapes.filter(s => s.place === id && s.kind === 'Building').flatMap(s => s.at.map(c => toMap(...c)));
+    if (!all.length) return glide(at, far + 2, 350);
+    const { center, zoom } = map._getBoundsCenterZoom(L.latLngBounds(all).pad(.06), { paddingTopLeft: [24, 76], paddingBottomRight: [24, $('pin').offsetHeight + 24] });
+    glide(center, Math.max(far + 1.6, Math.min(zoom, 3)), 350);
+  }
+  /** The tap that says where it went. From far away it only comes closer, because a finger covers half a building there. */
+  function land_(e) {
+    if (!placing || e.target.closest('button, a')) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    let at = map.mouseEventToLatLng(e);
+    const t = placing, name = e.target.closest('.room'), sign = labels.find(l => l.m.getElement() === e.target.closest('.name')), lies = shapeAt([at.lat, at.lng])?.place;
+    if (!near() || sign && sign.p.id !== lies) return closer_(sign ? L.latLng(sign.at) : at, sign ? sign.p.id : lies);
+    if (name) {                                            // a name can lie beside its room: then it means the middle of that room
+      const own = drawnRooms().filter(r => r.place === name.dataset.place && r.name === name.title && shows(r)).sort((a, b) => size(b) - size(a));
+      if (own.length && !own.some(r => within([at.lat, at.lng], r.at))) at = L.latLng(middle(own[0].at));
+    }
+    const { place, room } = whereIs(at, { place: homeOf(t)?.id, room: t.sub }, drawnRooms().filter(r => shows(r)).sort((a, b) => isYard(a) - isYard(b)));
+    drop(t, fromMap(at), room || '', false, { place, spot: '' });
+  }
+  /** It isn't there any more: the pin leaves the map, everything written about it stays. Undo, or the page of its place, brings it back. */
+  function take(t, back) {
+    const look = on => { things = things.filter(x => x !== t); if (on) things.push(t); };
+    const undo = !back && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => take(t, true) });
+    look(back);
+    show(null);
+    if (undo) {
+      $('pin').replaceChildren(el('h2', { textContent: 'Taken off the map' }), ...line('', `${title(t).textContent}, ${whereOf(t)}`), undo, closer());
+      setTimeout(() => { if (undo.isConnected) $('pin').replaceChildren(); }, 15000);
+    } else show(t);
+    draw();
+    saving++;
+    sending = sending.then(async () => {
+      try { await Server.call('gone', { id: t.id, back: !!back }); }
+      catch (err) {
+        look(!back);
+        if (undo ? undo.isConnected : open === t) $('pin').replaceChildren();
+        draw();
+        const why = err.stop ? err.message : 'Not saved. This needs signal.';
+        say(why);
+        setTimeout(() => { if ($('mapSays').textContent === why) say(''); }, 8000);
+      }
+      saving--;
+      await Store.set('things', things.map(({ moved, ...x }) => x));
+      Places.refresh(true);
+    });
+  }
+
   /** The answer to a pin that somebody only thinks is there. */
   const answers = t => !can.includes('settle') ? [] : [...line('', 'If it is close by, hold the pin and slide it there first.'),
     ...[['Found it', 'found'], ['Nothing here', 'nothing']].map(([textContent, to]) => el('button', { type: 'button', textContent, className: to === 'found' ? 'go ic-check' : 'ic-x', onclick: () => answer(t, to) }))];
@@ -1160,7 +1225,7 @@ const FarmMap = (() => {
     tapped = marked = null;
     views(false);
     open = t;
-    peeked = null;
+    peeked = placing = null;
     $('pin').classList.remove('card');
     $('pin').replaceChildren(...(t?.guess && !secret(t) ? [badge(t), el('h2', { textContent: `Is there ${/^[AEIOU]/.test(kindName(t.type)) ? 'an' : 'a'} ${plainly(t)} here?` }), ...line('', whereOf(t)), ...line('', t.spot), ...(undo ? [undo] : []), ...answers(t), closer()] : t ? [...head(t), ...(wrong(t) ? line('Status', t.status) : []),
       ...(undo ? [undo] : []), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...(t.how === undefined ? [el('button', { type: 'button', textContent: 'More', className: 'ic-more', onclick: () => card(t) })] : []), closer()] : []));
@@ -1241,7 +1306,7 @@ const FarmMap = (() => {
     $('pin').replaceChildren(...head(t),
       ...(t.lat === null ? line('', 'No exact spot yet.') : []),
       ...line('Status', t.status), ...line('Gauge', t.gauge), ...line('Type', t.size), ...line('Next service', t.service), ...line('Notes', t.notes), ...Places.breakers(t.entry),
-      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...change(t), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
+      ...line('', 'To move the pin, hold it and slide it.'), ...(t.type === 'Problem' ? finish(t) : broken(t)), ...change(t), ...lifting(t), closer(), ...(t.entry ? [Photos.strip(t.entry, 'No photos yet.')] : []));
     $('pin').scrollTop = 0;
     reveal(where(t).at);
   }
@@ -1308,24 +1373,30 @@ const FarmMap = (() => {
   }
 
   let sending = Promise.resolve();
+  const CARRIED = ['First aid kit', 'Defibrillator', 'Smoke detector'];   // as on the server: their words say where they hang
   /** The pin is in its new spot at once, and the server hears about it meanwhile. Undo puts it back. */
-  function drop(t, to, room = roomAt(t, to), back) {
-    const was = { lat: t.lat, lng: t.lng, sub: t.sub, guess: t.guess }, mine = t.moved = {};
+  function drop(t, to, room = roomAt(t, to), back, went) {
+    const was = { lat: t.lat, lng: t.lng, sub: t.sub, guess: t.guess, place: t.place, area: t.area, spot: t.spot }, home = homeOf(t)?.id, mine = t.moved = {};
     Object.assign(t, to, room && { sub: room }, secret(t) && { guess: false });
-    const undo = !back && was.lat !== null && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => drop(t, { lat: was.lat, lng: was.lng }, was.sub, true) });
+    if (went) {                                            // picked on the map: it may be in another building now
+      const p = places.find(p => p.id === went.place), far = went.place !== home || room !== was.sub;
+      Object.assign(t, { area: p.area, sub: room || (t.place ? '' : p.sub) }, t.place && { place: p.id }, far && (/^FE-/.test(t.id) || CARRIED.includes(t.type)) && { spot: went.spot });
+    }
+    const undo = !back && was.lat !== null && el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: () => drop(t, { lat: was.lat, lng: was.lng }, was.sub, true, went && home && { place: home, spot: was.spot }) });
     if (undo) setTimeout(() => undo.remove(), 10000);
     show(t, undo);
     say('Saving');
     saving++;
     sending = sending.then(async () => {
       try {
-        await Server.call('move', { id: t.id, ...to, room });
+        await Server.call('move', { id: t.id, ...to, room, ...went });
         if (t.moved === mine) { say('Saved.'); setTimeout(() => { if ($('mapSays').textContent === 'Saved.') say(''); }, 3000); }
       } catch (err) {
         if (t.moved === mine) { Object.assign(t, was); if (open === t) show(t); else draw(); say(err.stop ? err.message : 'Not saved, so the pin went back. Moving a pin needs signal.'); }
       }
       saving--;
       await Store.set('things', things.map(({ moved, ...x }) => x));
+      if (went) Places.refresh(true);
     });
   }
 
