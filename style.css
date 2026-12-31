@@ -34,6 +34,9 @@ summary { list-style-position: inside; }
 #recent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.open { color: var(--ink); text-align: center; text-decoration: none; display: block; }
 #placeBox > a.open { margin: .7rem 0; }
+.manual { display: flex; gap: .5rem; }
+.manual a { flex: 1; display: grid; place-items: center; }
+.manual .web { flex: 0 0 auto; }
 #map { background: var(--mapBack); z-index: 0; font: inherit; }
 #mapSays, #pin p, #pin h2 { margin: 0; overflow-wrap: anywhere; }
 #mapSays:empty, #pin:empty { display: none; }

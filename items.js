@@ -79,6 +79,11 @@ const Items = (() => {
     const e = asReport(j), { thing, todo } = titleOf(j), others = Places.ticksOf(e.entry).map(l => l.name + (l.done ? ' (done)' : ''));
     return el('button', { type: 'button', className: 'pick', onclick: () => Places.openJob(j, e.place, e.room) }, el('i', { className: 'sg bang', textContent: '!' }), el('span', {}, thing || shortOf(e), ...(todo ? [el('small', { textContent: todo })] : []), ...(others.length ? [el('small', { textContent: others.join(', ') })] : [])));
   };
+  /** The manuals of an item: the saved copy opens in Google Drive, where it can be searched and kept on the phone. The maker's page is there when it is all we have, or as a second way. */
+  const manuals = i => (i.books || []).map(([name, saved, web]) => {
+    const link = (href, textContent, className) => el('a', { className, href, target: '_blank', rel: 'noopener', textContent });
+    return el('div', { className: 'manual' }, link(saved || web, saved ? name : `${name} (web)`, 'open'), ...(saved && web ? [Object.assign(link(web, 'Web', 'open web'), { ariaLabel: `${name} on the web` })] : []));
+  });
   /** One item. "far" when the list does not say where it is. */
   function row(i, far) {
     const name = short(i), fact = (title, text) => text ? [el('dt', { textContent: title }), el('dd', { textContent: text })] : [], place = placeOf(i), turned = refused(id => id === i.id);
@@ -95,7 +100,7 @@ const Items = (() => {
     if (i.id && can.includes('stock')) acts.append(button('Move', () => start('move')), button('Edit', () => start('edit')));
     if (place && can.includes('report')) acts.append(button('Report a problem', () => { const words = name + ': '; newReport(plainOf('Problem'), { place: place.id, rooms: Places.roomsOf(place.id).includes(i.sub) ? [i.sub] : [], ...(i.id && can.includes('links') ? { items: [i.id] } : { note: words, given: words }) }); }));
     draw();
-    d.append(el('div', {}, ...turned, ...(troubles.length ? [el('div', { className: 'wants' }, ...troubles.map(problem))] : []), el('dl', {}, ...fact('What', name !== i.name && i.name), ...fact('Where', where(i)), ...fact('Spot', spot(i)), ...fact('Condition', i.state), ...fact('How many', i.many !== '1' && i.many), ...fact('Kind', i.type), ...fact('Numbers', i.model), ...fact('Note', i.note)),
+    d.append(el('div', {}, ...turned, ...(troubles.length ? [el('div', { className: 'wants' }, ...troubles.map(problem))] : []), ...manuals(i), el('dl', {}, ...fact('What', name !== i.name && i.name), ...fact('Where', where(i)), ...fact('Spot', spot(i)), ...fact('Condition', i.state), ...fact('How many', i.many !== '1' && i.many), ...fact('Kind', i.type), ...fact('Numbers', i.model), ...fact('Note', i.note)),
       ...(reported ? [photos] : []), ...(story.length ? [Object.assign(el('details', { className: 'track' }, el('summary', { textContent: 'Reports' }), el('div', {}, ...story.map(Places.logLine))))] : []), ...(past.length ? [historyOf({ id: i.id, item: true })] : []), box, acts));
     d.querySelectorAll('.track').forEach(t => { t.dataset.key ||= 'story ' + i.id; });
     d.addEventListener('toggle', () => { if (d.open && reported && !photos.childElementCount) photos.append(...Places.photosOf(i.id)); });
