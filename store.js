@@ -24,6 +24,8 @@ const Store = (() => {
     get: k => run('kv', 'readonly', s => s.get(k)),
     // What only this phone has is written all the way down before going on. The rest can be fetched again.
     set: (k, v) => run('kv', 'readwrite', s => s.put(v, k), ['draft', 'aside', 'said', 'updates', 'gone', 'link', 'binned'].includes(k) ? 'strict' : 'relaxed'),
+    /** Changes one value in a single step: a list that two of them add to and take from loses nothing. */
+    alter: (k, fn) => run('kv', 'readwrite', s => { const q = s.get(k); q.onsuccess = () => s.put(fn(q.result), k); }),
     keys: from => run('kv', 'readonly', s => s.getAllKeys(IDBKeyRange.bound(from, from + '\uffff'))),
     del: k => run('kv', 'readwrite', s => s.delete(k)),
     entries: () => run('entries', 'readonly', s => s.getAll()),
@@ -150,8 +152,7 @@ const Sender = {
       if (u.why) continue;                                   // refused before: it is kept on the report, with the reason
       let why = '';
       try { await Server.call(u.action || 'update', u); } catch (err) { if (!err.stop || err.code === 'unknown' || err.code === 'key') return left + 1; why = err.message; }
-      const now = await Store.get('updates') || [];
-      await Store.set('updates', why ? now.map(x => x.edit === u.edit ? { ...x, why } : x) : now.filter(x => x.edit !== u.edit));
+      await Store.alter('updates', (now = []) => why ? now.map(x => x.edit === u.edit ? { ...x, why } : x) : now.filter(x => x.edit !== u.edit));
       changed();
     }
     for (const id of await Store.get('gone') || []) {

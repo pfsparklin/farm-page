@@ -96,7 +96,7 @@
 /* The menu. */
 .fancy .full #views { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); min-width: 0; max-width: 34rem; margin: 0 auto; max-height: calc(100dvh - 90px); display: flex; flex-direction: column; }
 .fancy .full #views > * { flex: none; }
-.fancy .full #goList, .fancy .full #goRecent, .fancy .full #goItems, .fancy .full #views summary { display: none; }
+.fancy .full #goToday, .fancy .full #goList, .fancy .full #goRecent, .fancy .full #goItems, .fancy .full #views summary { display: none; }
 .fancy #views button { border-radius: 12px; }
 .fancy .full #floors { display: flex; flex-wrap: wrap; gap: 7px; border: 0; }
 .fancy .full #floors:not(:empty) { margin-bottom: 10px; }
@@ -136,3 +136,11 @@
 .fancy .ticks button, .fancy .mine .wants .pick { border-radius: 13px; background: var(--bar); box-shadow: var(--shine); font: 500 1rem/1.25 var(--text); color: var(--ink); }
 .fancy .ticks [aria-pressed=true] i { background: var(--go1); border-color: var(--go1); }
 .fancy .ticks [aria-pressed=true] i::before { border-color: var(--goInk); }
+/* The daily card. */
+.fancy .duty { border: 0; border-radius: 12px; margin: 3px 0; background: var(--bar); box-shadow: var(--shine); }
+.fancy #card .duty .strip > button { background: none !important; box-shadow: none !important; }
+.fancy .duty .more { padding: .1rem .7rem .7rem; }
+.fancy #card .duty .more .acts button { background-color: var(--inner) !important; }
+.fancy .duty .onlyBy { border: 0; border-radius: 12px; background: var(--inner); }
+.fancy .duty .onlyBy button[aria-pressed=false] { background: none; box-shadow: none; }
+.fancy .duty.went { background: none; box-shadow: none; }

@@ -39,6 +39,7 @@
 
   <nav id="views" aria-label="Menu" hidden>
     <div id="floors" role="group" aria-label="Floor"></div>
+    <button id="goToday" type="button" hidden>Today</button>
     <button id="goList" type="button">Places</button>
     <button id="goRecent" type="button">My reports</button>
     <button id="goItems" type="button">Inventory</button>
@@ -50,9 +51,10 @@
       <div id="lookBy" role="group" aria-label="Look"><span>Look</span></div>
       <button id="goFeedback" type="button">Feedback</button>
       <button id="goPhones" type="button">Phones</button>
-      <p id="version">Version Dec 31, 8:54 AM</p>
+      <p id="version">Version Dec 31, 10:54 AM</p>
     </details>
     <div id="tabs">
+      <button type="button" data-for="goToday"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5l1.5 1.5 3-3M3.5 13l1.5 1.5 3-3M3.5 19.5l1.5 1.5 3-3M12 7h8.5M12 13.5h8.5M12 20h8.5"/></svg>Today</button>
       <button type="button" data-for="goList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>Places</button>
       <button type="button" data-for="goRecent" aria-label="My reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Reports</button>
       <button type="button" data-for="goItems"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Inventory</button>
@@ -126,6 +128,8 @@
   <section id="listPage" hidden><div id="listBox"></div></section>
   <section id="placeBox" hidden></section>
 
+  <section id="todayBox" hidden></section>
+
   <section id="itemsBox" hidden>
     <div class="sorts"><input id="find" type="search" maxlength="60" placeholder="Find an item" aria-label="Find an item" autocomplete="off" enterkeyhint="search"><div id="stateBy" class="onlyBy" role="group" aria-label="All or needs repair"></div></div>
     <div id="items"></div>
@@ -153,5 +157,6 @@
 <script src="map.js"></script>
 <script src="places.js"></script>
 <script src="items.js"></script>
+<script src="today.js"></script>
 </body>
 </html>

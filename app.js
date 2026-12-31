@@ -726,7 +726,7 @@ const refresh = () => draft ? null : show();   // never redraw under somebody fi
 async function send() {
   const before = await unfinished();
   const left = await Sender.run(refresh).catch(() => 1);
-  if (before && !left) { FarmMap.refresh(); Places.refresh(true); }
+  if (before && !left) { FarmMap.refresh(); Places.refresh(true); Today.refresh(true); }
   await refresh();
   if (left) (await navigator.serviceWorker?.ready.catch(() => null))?.sync?.register('send').catch(() => {});
 }
@@ -738,7 +738,7 @@ addEventListener('online', send);
 let view = history.state || { name: 'home' };
 if (view.name === 'map' || view.name === 'ready') history.replaceState(view = { name: 'home' }, '');   // the map always opens on the whole farm
 // Everything but the map is a card on top of it. "over" counts the cards, so X can take them all away in one step.
-const NAMES = { list: 'Places', recent: 'My reports', items: 'Inventory', feedback: 'Feedback', phones: 'Phones' };
+const NAMES = { today: 'Today', list: 'Places', recent: 'My reports', items: 'Inventory', feedback: 'Feedback', phones: 'Phones' };
 function go(to) {
   Photos.forget();
   view = { ...to, over: ['home', 'map'].includes(to.name) ? 0 : (view.over || 0) + 1 };
@@ -783,7 +783,7 @@ $('close').onclick = closeCard;
 document.querySelector('main').onclick = e => { if (e.target === e.currentTarget && document.body.classList.contains('carded')) closeCard(); };   // the map beside the card
 
 // ---------- the button and the menu ----------
-for (const [id, to] of [['goList', 'list'], ['goRecent', 'recent'], ['goItems', 'items'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
+for (const [id, to] of [['goToday', 'today'], ['goList', 'list'], ['goRecent', 'recent'], ['goItems', 'items'], ['goFeedback', 'feedback'], ['goPhones', 'phones']]) $(id).onclick = () => { FarmMap.menu(false); go({ name: to }); };
 {
   // The round button slides wherever it is out of the way. Its spot is kept as a part of the screen, so it fits when the phone is turned.
   const take = $('take'), EDGE = 8;
@@ -836,7 +836,7 @@ function hear(wait) {
     let next = Date.now() - used < 180000 ? 3000 : Date.now() - used < 3600000 ? 10000 : 60000;
     if (can.includes('news') && Server.heard) try {
       const { news } = await Server.call('news', {}, 20000);
-      if (news !== Server.heard && !picking) { Server.heard = news; await Promise.all([Places.refresh(true), FarmMap.refresh()]); }
+      if (news !== Server.heard && !picking) { Server.heard = news; await Promise.all([Places.refresh(true), FarmMap.refresh(), Today.refresh(true)]); }
     } catch { next = 30000; }                                // no signal: not so often
     hear(next);
   }, wait);
@@ -1165,6 +1165,7 @@ async function show(now) {
   $('back').hidden = !(at('map') || carded && !draft && view.over > 1);   // on a card opened from another card, one step back
   $('top').hidden = !carded && !full;
   if (carded && !draft) $('cardName').textContent = view.name === 'place' ? view.room || placeName(view.place) : NAMES[view.name];
+  $('goToday').hidden = !can.includes('card');
   $('goList').hidden = !can.includes('work');
   $('goRecent').hidden = !entries.length && !Places.log().some(l => !l.by && l.kind !== 'Work done' && /^[0-9a-f]{8}$/.test(l.id)) && !(can.includes('finished') && Places.finishedJobs().length);
   $('goItems').hidden = !can.includes('items');
@@ -1226,6 +1227,8 @@ async function show(now) {
   if (full) at('home') ? FarmMap.whole() : FarmMap.show();   // now that everything else has made room for it
   if (at('list')) Places.list(); else $('listBox').replaceChildren();   // next time everything is folded
   if (at('place')) Places.page(view, entries);
+  $('todayBox').hidden = !at('today');
+  if (at('today')) Today.page(); else if (view.name !== 'today') Today.leave();
   $('itemsBox').hidden = !at('items');
   if (at('items')) Items.page(entries); else if (view.name !== 'items') Items.leave();
   await saying();
@@ -1364,7 +1367,7 @@ const begin = () => beginning ||= (async () => {
     if (out.places.length) { places = out.places; await Store.set('places', places); }
     can = out.can || []; await Store.set('can', can);
     if (can.includes('report') && localStorage.getItem('copied') !== day(new Date())) Server.call('backup', {}, 120000).then(() => localStorage.setItem('copied', day(new Date())), () => {});   // the first phone of the day has the sheets copied
-    Places.refresh();
+    Places.refresh(); Today.refresh();
     if (!link.connected) { await Store.set('link', { ...link, connected: true }); note = ''; }
   } catch (err) {
     if (err.code === 'closed') { refused = true; note = 'This setup link has closed. Ask for a new one.'; }
@@ -1389,6 +1392,7 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
     draft = known(draft);
   }
   await Places.load();
+  await Today.load();
   if (history.state?.photo) { delete view.photo; left = true; history.back(); }   // the page was opened again while a picture filled the screen
   if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findSpot(); }).catch(() => {});
   await show();
