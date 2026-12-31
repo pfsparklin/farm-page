@@ -74,10 +74,15 @@ const Items = (() => {
   const news = () => went?.at && went.at === view.place ? [el('p', { textContent: went.says })] : [];
   const adder = at => can.includes('stock') ? [button('Add an item', () => newReport('item', at))] : [];
 
+  /** An open problem of an item: a tap opens it on the page of its place. */
+  const problem = j => {
+    const e = asReport(j), { thing, todo } = titleOf(j), others = Places.ticksOf(e.entry).map(l => l.name + (l.done ? ' (done)' : ''));
+    return el('button', { type: 'button', className: 'pick', onclick: () => Places.openJob(j, e.place, e.room) }, el('i', { className: 'sg bang', textContent: '!' }), el('span', {}, thing || shortOf(e), ...(todo ? [el('small', { textContent: todo })] : []), ...(others.length ? [el('small', { textContent: others.join(', ') })] : [])));
+  };
   /** One item. "far" when the list does not say where it is. */
   function row(i, far) {
     const name = short(i), fact = (title, text) => text ? [el('dt', { textContent: title }), el('dd', { textContent: text })] : [], place = placeOf(i), turned = refused(id => id === i.id);
-    const small = [far && where(i), i.state !== 'Good' && i.state, late(i) ? 'change not sent yet' : turned.length && 'change not saved'].filter(Boolean).join(', ');
+    const troubles = Places.troubles(i.id), story = Places.storyOf(i.id), small = [far && where(i), i.state !== 'Good' && i.state, troubles.length && 'problem open', late(i) ? 'change not sent yet' : turned.length && 'change not saved'].filter(Boolean).join(', ');
     const d = el('details', { className: 'mine' }, el('summary', {}, el('div', { className: 'what' }, el('b', { textContent: name }), ...(small ? [el('small', { textContent: small })] : []))));
     const past = i.id ? Places.history(i.id) : [], reported = Places.log().some(l => l.id === i.id), photos = el('div', { className: 'photos' });   // an item added in the app has the photos of its report
     const acts = el('div', { className: 'acts wrap' }), box = el('div'), start = how => { doing = begin(i, how); draw(); };
@@ -88,10 +93,11 @@ const Items = (() => {
       box.replaceChildren(...(on ? [form(i, draw)] : []));
     };
     if (i.id && can.includes('stock')) acts.append(button('Move', () => start('move')), button('Edit', () => start('edit')));
-    if (place && can.includes('report')) acts.append(button('Report a problem', () => { const words = name + ': '; newReport(plainOf('Problem'), { place: place.id, rooms: Places.roomsOf(place.id).includes(i.sub) ? [i.sub] : [], note: words, given: words }); }));
+    if (place && can.includes('report')) acts.append(button('Report a problem', () => { const words = name + ': '; newReport(plainOf('Problem'), { place: place.id, rooms: Places.roomsOf(place.id).includes(i.sub) ? [i.sub] : [], ...(i.id && can.includes('links') ? { items: [i.id] } : { note: words, given: words }) }); }));
     draw();
-    d.append(el('div', {}, ...turned, el('dl', {}, ...fact('What', name !== i.name && i.name), ...fact('Where', where(i)), ...fact('Spot', spot(i)), ...fact('Condition', i.state), ...fact('How many', i.many !== '1' && i.many), ...fact('Kind', i.type), ...fact('Numbers', i.model), ...fact('Note', i.note)),
-      ...(reported ? [photos] : []), ...(past.length ? [historyOf({ id: i.id, item: true })] : []), box, acts));
+    d.append(el('div', {}, ...turned, ...(troubles.length ? [el('div', { className: 'wants' }, ...troubles.map(problem))] : []), el('dl', {}, ...fact('What', name !== i.name && i.name), ...fact('Where', where(i)), ...fact('Spot', spot(i)), ...fact('Condition', i.state), ...fact('How many', i.many !== '1' && i.many), ...fact('Kind', i.type), ...fact('Numbers', i.model), ...fact('Note', i.note)),
+      ...(reported ? [photos] : []), ...(story.length ? [Object.assign(el('details', { className: 'track' }, el('summary', { textContent: 'Reports' }), el('div', {}, ...story.map(Places.logLine))))] : []), ...(past.length ? [historyOf({ id: i.id, item: true })] : []), box, acts));
+    d.querySelectorAll('.track').forEach(t => { t.dataset.key ||= 'story ' + i.id; });
     d.addEventListener('toggle', () => { if (d.open && reported && !photos.childElementCount) photos.append(...Places.photosOf(i.id)); });
     d.dataset.key = key(i);
     return d;
@@ -165,11 +171,11 @@ const Items = (() => {
   function page(entries = last) {
     last = entries;
     Places.refresh();
-    const typed = tight(plain($('find').value)) && $('find').value.trim().toLowerCase(), all = Places.items(), waits = entries.filter(e => e.kind === 'Item' && !e.logged && e.state !== 'saved'), now = JSON.stringify([all, typed, only, can, places.length, waits.map(e => e.id), have?.updates, all.map(i => Places.history(i.id).length)]);
+    const typed = tight(plain($('find').value)) && $('find').value.trim().toLowerCase(), all = Places.items(), waits = entries.filter(e => e.kind === 'Item' && !e.logged && e.state !== 'saved'), now = JSON.stringify([all, typed, only, can, places.length, waits.map(e => e.id), have?.updates, all.map(i => [Places.history(i.id).length, Places.troubles(i.id).map(j => [j.key, j.title, j.status, Places.ticksOf(Places.entryOf(j))]), Places.storyOf(i.id).length])]);
     [...$('stateBy').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(STATES)[i] === only); });
     if (now === drawn || $('items').contains(document.activeElement) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;   // nothing moves under a finger
     drawn = now;
-    const some = all.filter(i => only === 'all' || broken(i)), got = typed ? search(some, typed) : null, list = got ? got.items : some;
+    const some = all.filter(i => only === 'all' || broken(i) || Places.troubles(i.id).length), got = typed ? search(some, typed) : null, list = got ? got.items : some;
     const top = [...refused(id => !all.some(i => i.id === id)), ...waits.map(e => el('p', { textContent: `${e.note.split('\n')[0]} (not sent yet, kept on this phone)` }))], end = all.length ? adder() : [];
     if (!list.length) return $('items').replaceChildren(...top, el('p', { textContent: !all.length ? navigator.onLine ? 'Getting the list.' : 'Getting the list needs signal the first time.' : typed ? 'Nothing found.' : 'Nothing needs repair.' }), ...end);
     if (typed || only !== 'all') $('items').replaceChildren(...top, ...(got && !got.all ? [el('p', { textContent: 'Nothing has all of that. Closest:' })] : []), ...(got ? list : list.sort((a, b) => inOrder(short(a), short(b)))).map(i => row(i, true)), ...end);
@@ -192,5 +198,5 @@ const Items = (() => {
     $('find').value = '';
     $('items').replaceChildren();
   }
-  return { page, search, rows, news, adder, leave };
+  return { page, search, rows, news, adder, leave, short, where };
 })();

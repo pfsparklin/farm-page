@@ -465,3 +465,18 @@ body:not(.full) #home { display: none; }
 .wants .sg svg.lines { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .wants .bang { background: #e0a92e; color: #1d1b18; font: 800 1.1rem/1 system-ui, sans-serif; }
 .wants .all { justify-content: center; min-height: 40px; }
+/* The things one report is about, each with its own tick. */
+.ticks { display: grid; gap: .4rem; margin: .5rem 0; }
+.full #pin > .ticks { flex-basis: 100%; min-width: 0; margin: 0; }
+.ticks button { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 48px; padding: .3rem .8rem; font-size: 1rem; line-height: 1.25; text-align: left; }
+.ticks span { min-width: 0; overflow-wrap: anywhere; }
+.ticks small, #itemPicks small { display: block; font-weight: 400; color: var(--soft); }
+.ticks i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2.5px solid var(--soft); border-radius: 50%; box-sizing: border-box; }
+.ticks [aria-pressed=true] i { background: var(--go); border-color: var(--go); }
+.ticks [aria-pressed=true] i::before { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: translateY(-1.5px) rotate(45deg); }
+.mine .wants { margin: .2rem 0 .7rem; }
+#findItem { min-height: 46px; margin: 0 0 .5rem; }
+#itemPicks.found { display: grid; gap: 6px; }
+#itemPicks.found button { min-height: 50px; padding: .3rem .8rem; font-size: 1rem; line-height: 1.25; text-align: left; }
+#itemPicks:empty { display: none; }
+#itemBox[open] #itemNow { display: none; }

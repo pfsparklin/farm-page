@@ -173,10 +173,10 @@ async function shrink(file) {
 // past the last one it takes any photo, and null is the form.
 const fresh = (more = {}) => {
   const now = new Date(), { kind, rank = 'Medium' } = REPORTS[more.report || 'blank'];
-  return { id: hex(4), at: now.getTime(), date: day(now), report: 'blank', place: null, also: [], rooms: [], kind, rank, note: '', photos: [], step: null, seen: 0,
+  return { id: hex(4), at: now.getTime(), date: day(now), report: 'blank', place: null, also: [], rooms: [], items: [], kind, rank, note: '', photos: [], step: null, seen: 0,
     auto: ['kind', 'rank', ...(more.place ? ['place'] : []), ...(more.rooms?.length ? ['room'] : [])], ...more };
 };
-const start = more => { reopened = ''; broad = null; $('findKind').value = ''; typing = false; $('other').value = ''; return fresh(more); };
+const start = more => { reopened = ''; broad = null; $('findKind').value = ''; typing = false; $('other').value = $('findItem').value = ''; return fresh(more); };
 const steps = () => draft.edit ? [] : REPORTS[draft.report].steps;   // a saved report asks for nothing more
 /** Another type for the report that is open: it fills in what it knows, but never over their own pick. */
 function retype(report) {
@@ -186,7 +186,7 @@ function retype(report) {
   draft.seen = 0;
   mine('kind');
   keepDraft();
-  showKinds(); showShots(); showPlaces();
+  showKinds(); showShots(); showPlaces(); showItems();
   if (note.startsWith('Add a')) say('');
 }
 /** The round button, wherever it is, opens two words next to itself. One of them opens the report. */
@@ -509,21 +509,57 @@ function showPlaces() {
 }
 $('other').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('useOther').click(); } };
 
+// ---------- the items a report is about ----------
+/** Only a problem or a note: a gate or a new item is about itself. */
+const hasItems = () => can.includes('links') && (draft.kind === 'Problem' || !!REPORTS[draft.report].plain) && (Places.items().length > 0 || draft.items.length > 0);
+const pickedItems = () => hasItems() ? draft.items : [];
+/** Typing finds them, a tap picks one, and another tap takes it out. The box stays where it is, so the next one can be typed right away. */
+function showItems() {
+  $('itemBox').hidden = !hasItems();
+  if (!hasItems()) return;
+  const text = $('findItem').value.trim(), picked = draft.items, found = text ? Items.search(Places.items().filter(i => i.id && !picked.includes(i.id)), text) : null;
+  const put = list => {
+    draft.items = list;
+    draft.itemsPicked = true;
+    $('findItem').value = '';
+    const first = Places.items().find(i => i.id === list[0]), p = !draft.place && first && Places.placeOf(first);   // nobody said where yet: where the item is
+    if (p) { Object.assign(draft, { place: p.id, rooms: Places.roomsOf(p.id).includes(first.sub) ? [first.sub] : [] }); showPlaces(); }
+    keepDraft();
+    showItems();
+  };
+  $('itemNow').textContent = picked.map(Places.itemName).join(', ') || 'none';
+  $('itemPicks').className = text ? 'found' : 'choices';
+  $('itemPicks').replaceChildren(...(!text ? picked.map(id => button(Places.itemName(id), () => put(picked.filter(x => x !== id)), { ariaPressed: 'true' }))
+    : found.items.length ? found.items.slice(0, 6).map(i => { const b = button('', () => put([...picked, i.id])); b.append(el('span', {}, Items.short(i), el('small', { textContent: Items.where(i) }))); return b; })
+    : [el('p', { textContent: 'Nothing found.' })]));
+}
+$('findItem').oninput = () => showItems();
+$('findItem').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const all = $('itemPicks').querySelectorAll('button'); if (e.target.value.trim() && all.length === 1) all[0].click(); else e.target.blur(); };
+
+/** The words of a report without the items and places that stand behind them ("Jack bent. Items: Trailer, Truck. Also: Hay Barn"). A room or a place nobody can tap stays. */
+function bareOf(text, items, places) {
+  let t = String(text || ''), rest = [];
+  const m = places.length && / ?Also: ([^:]*)$/.exec(t);
+  if (m) { rest = m[1].split(', ').filter(n => !places.includes(n)); t = t.slice(0, m.index); }
+  if (items) { const all = [...t.matchAll(/(^|\s)Items?: /g)]; if (all.length) t = t.slice(0, all.at(-1).index); }
+  if (!rest.length && t.length < String(text || '').length) t = t.trim().replace(/([^.])\.$/, '$1');   // the dot came with them
+  return [t.trim(), rest.length ? 'Also: ' + rest.join(', ') : ''].filter(Boolean).join(' ');
+}
 /** One entry has one place and one listed room. Anything more, or typed by hand, is written in its note. */
 function written() {
   const known = Places.roomsOf(draft.place), typed = $('other').value.trim();
   const rooms = typed && !$('otherBox').hidden ? [...draft.rooms, typed] : draft.rooms;
   const [first = '', ...more] = [...rooms].sort((a, b) => known.includes(b) - known.includes(a));
-  const room = known.includes(first) ? first : '', also = [...more, ...(draft.also || []).map(placeName)];
+  const room = known.includes(first) ? first : '', also = [...more, ...(draft.also || []).map(placeName)], items = pickedItems().map(Places.itemName);
   const { name, kind, plain } = REPORTS[draft.report], type = kind === 'Problem' && !plain ? name : '';   // the job says what type it is
   const text = [type, first && !room ? first : '', draft.note.trim().replace(/:$/, draft.given ? '' : ':')].filter(Boolean).join(': ');
-  return { room, note: [text.replace(/([^.!?:])$/, also.length ? '$1.' : '$1'), also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
+  return { room, note: [text.replace(/([^.!?:])$/, also.length || items.length ? '$1.' : '$1'), items.length ? `Item${items.length > 1 ? 's' : ''}: ${items.join(', ')}${also.length ? '.' : ''}` : '', also.length ? 'Also: ' + also.join(', ') : ''].filter(Boolean).join(' ') };
 }
 /** The words of a saved report as they were typed, without the type, room and other places that went in front of and behind them. */
 function typed(e) {
   if (e.said !== undefined) return e.said;
   const { name, kind, plain } = REPORTS[draft.report];
-  let text = String(e.note || '').replace(/ ?Also: [^:]*$/, m => draft.also.length || draft.rooms.length > 1 ? '' : m);
+  let text = bareOf(e.note, draft.items.length, [...draft.also.map(placeName), ...draft.rooms.slice(1)]);
   for (const lead of [kind === 'Problem' && !plain ? name : '', ...draft.rooms.filter(r => r !== e.room)]) if (lead && (text === lead || text.startsWith(lead + ': '))) text = text.slice(lead.length + 2);
   return text;
 }
@@ -531,7 +567,7 @@ function typed(e) {
 async function edit(e) {
   if (draft || busy) return;
   const report = REPORTS[e.report] ? e.report : REPORT_OF[e.kind] || 'note';
-  draft = start({ report, edit: e.id, date: e.date, place: e.place, also: e.also || [], rooms: e.rooms?.length ? e.rooms : e.room ? [e.room] : [], tap: e.tap || null, photos: e.photos.map(p => ({ ...p, had: true })) });
+  draft = start({ report, edit: e.id, date: e.date, place: e.place, also: e.also || [], items: e.items || [], rooms: e.rooms?.length ? e.rooms : e.room ? [e.room] : [], tap: e.tap || null, photos: e.photos.map(p => ({ ...p, had: true })) });
   Object.assign(draft, { rank: e.rank || draft.rank, auto: [], note: typed(e) });
   draft.was = state();
   history.pushState({ ...view, entry: true }, '');
@@ -541,14 +577,14 @@ async function edit(e) {
   scrollTo(0, 0);
 }
 /** What can be changed in a report, as it is now. */
-const state = () => { const { room, note } = written(), { place, rank, tap, kind } = draft; return { place, room, note, rank, tap: tap || null, kind: kind === 'Note' ? 'Photo' : kind }; };
+const state = () => { const { room, note } = written(), { place, rank, tap, kind } = draft; return { place, room, note, links: [pickedItems(), draft.also || []], rank, tap: tap || null, kind: kind === 'Note' ? 'Photo' : kind }; };
 function changed() {
   const a = draft.was, b = state(), same = k => JSON.stringify(a[k]) === JSON.stringify(b[k]), moved = !same('place') || !same('room');
-  return [moved && 'where', !same('note') && 'note', !same('kind') && 'kind', b.kind === 'Problem' && !(same('rank') && same('kind')) && 'rank',
+  return [moved && 'where', !same('links') && 'links', !same('note') && 'note', !same('kind') && 'kind', b.kind === 'Problem' && !(same('rank') && same('kind')) && 'rank',
     (!same('tap') || ((moved || !same('kind')) && PINNED.includes(b.kind))) && 'pin'].filter(Boolean);
 }
 /** Whether closing this report would lose something. */
-const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !['', (draft.given || '').trim()].includes(draft.note.trim()) || !!(draft.tap && !draft.given && REPORTS[draft.report].type);   // a gate that was put on the map counts, words or not
+const worth = () => draft.edit ? changed().length > 0 || draft.photos.some(p => !p.had) : draft.photos.length > 0 || !['', (draft.given || '').trim()].includes(draft.note.trim()) || !!draft.itemsPicked || !!(draft.tap && !draft.given && REPORTS[draft.report].type);   // a gate that was put on the map counts, words or not
 $('note').oninput = e => { draft.note = e.target.value; keepDraft(); if (note.startsWith('Add a')) say(''); };
 
 const pickKind = k => { $('kindBox').open = false; $('findKind').value = ''; broad = null; retype(k); };
@@ -605,6 +641,7 @@ async function keep(fixed) {
   const tapped = $(fixed ? 'fixed' : 'save'), says = tapped.textContent;
   if (draft.edit && !worth()) return drop();
   if (!draft.place) { say('Pick a place.'); $('whereFold').open = true; $('whereLabel').scrollIntoView({ block: 'center' }); return; }
+  draft.items = pickedItems();
   busy = true;
   tapped.textContent = 'Saving';
   try {
@@ -621,8 +658,8 @@ async function keep(fixed) {
     const at = pin || (fixed && draft.tap) || (ok ? here : { lat: null, lng: null });
     const old = draft.edit && { id: draft.edit, fields: changed() };
     if (old) {
-      const { place, also, rooms, report, kind, rank, note: said } = draft, more = draft.photos.filter(p => !p.had).map(p => ({ ...p, later: true }));
-      await Store.change(old.id, was => ({ ...was, place, also, rooms, report, kind, rank, said, ...words, ...(old.fields.includes('pin') && { tap: pin, lat: at.lat, lng: at.lng }),
+      const { place, also, rooms, items, report, kind, rank, note: said } = draft, more = draft.photos.filter(p => !p.had).map(p => ({ ...p, later: true }));
+      await Store.change(old.id, was => ({ ...was, place, also, rooms, items, report, kind, rank, said, ...words, ...(old.fields.includes('pin') && { tap: pin, lat: at.lat, lng: at.lng }),
         photos: [...was.photos, ...more], state: 'waiting', edits: [...(was.edits || []), ...(old.fields.length ? [{ id: hex(4), fields: old.fields, at: Date.now() }] : [])] }));
     }
     const e = old ? { id: old.id, place: draft.place } : { ...draft, ...words, said: draft.note, fixed, tap: pin, lat: at.lat, lng: at.lng, state: 'waiting', secret: !!REPORTS[draft.report].secret };
@@ -865,12 +902,12 @@ const whenOf = w => [w.slice(0, 10) === day(new Date()) ? '' : new Date(w.slice(
 /** The words of a report without the kind that was put in front. */
 const wordsOf = e => {
   if (e.said !== undefined) return e.said.trim();
-  const r = REPORTS[e.report] || {}, t = (e.note || '').trim(), lead = r.plain ? '' : leadOf(r, t);
+  const r = REPORTS[e.report] || {}, t = Places.bare(e.note, e.entry || e.id), lead = r.plain ? '' : leadOf(r, t);
   return lead ? t.slice(lead.length + 2) : t;
 };
 /** A report in a few words: what they wrote, or else what kind it is. */
 const called = e => {
-  const { name, plain } = REPORTS[e.report] || {}, t = (e.thing || wordsOf(e)).replace(/\s+/g, ' ') || (plain || !name ? { Problem: 'Problem', Photo: 'Photo', Note: 'Note' }[e.kind] || e.kind : name);
+  const { name, plain } = REPORTS[e.report] || {}, t = (e.thing || wordsOf(e)).replace(/\s+/g, ' ') || Places.linksOf(e.entry || e.id).filter(l => l.kind === 'Item').map(l => l.name).join(', ') || (plain || !name ? { Problem: 'Problem', Photo: 'Photo', Note: 'Note' }[e.kind] || e.kind : name);
   return t.length > 60 ? t.slice(0, 58).trim() + '…' : t;
 };
 /** The short title of a job, "Little bridge: Put railings on" in the Task Tracker: the thing, and what to do with it. Most new jobs have none yet. */
@@ -887,9 +924,9 @@ function fromLog(l) {
   const room = Places.roomsOf(l.place).filter(x => rest.startsWith(x + ': ')).sort((x, y) => y.length - x.length)[0] || '';
   let note = room ? rest.slice(room.length + 2) : rest;
   if (lead === 'Extinguisher: ' && note === placeName(l.place)) note = '';
-  const kind = lead ? lead.slice(0, -2) : l.kind, thing = Places.thingOf(l.id), first = Places.history(l.id).find(x => x[2] === 'Reported');
+  const linked = Places.linksOf(l.id), kind = lead ? lead.slice(0, -2) : l.kind, thing = Places.thingOf(l.id), first = Places.history(l.id).find(x => x[2] === 'Reported');
   const report = (kind !== 'Problem' && REPORT_OF[kind]) || (kind !== 'Problem' ? 'note' : Object.keys(REPORTS).find(k => { const r = REPORTS[k]; return r.group === 'Problem' && !r.plain && leadOf(r, note); }) || 'blank');
-  return { id: l.id, date: l.date, on: first?.[0] || l.date, at: new Date((first?.[0].replace(' ', 'T')) || l.date + 'T12:00').getTime(), place: l.place, room, rooms: room ? [room] : [], also: [], report, kind, note,
+  return { id: l.id, date: l.date, on: first?.[0] || l.date, at: new Date((first?.[0].replace(' ', 'T')) || l.date + 'T12:00').getTime(), place: l.place, room, rooms: room ? [room] : [], also: linked.filter(x => x.kind === 'Place' && x.id !== l.place).map(x => x.id), items: linked.filter(x => x.kind === 'Item').map(x => x.id), report, kind, note,
     thing: /^FE-/.test(thing?.id) ? thing.id : '', tap: thing && thing.lat !== null ? { lat: thing.lat, lng: thing.lng } : null, photos: [], logged: true, state: 'saved', remote: true };
 }
 /** All of them. Where the sheet knows better than this phone, because it was changed elsewhere, the sheet counts. */
@@ -901,7 +938,7 @@ function mineOf(entries, gone = []) {
     if (!e) all.set(l.id, f);
     else if (e.state === 'saved' && !e.edits?.length && Places.since() > (e.touched || e.at)) {
       const as = x => [x.place, x.room || '', (x.note || '').trim(), x.kind === 'Note' ? 'Photo' : x.kind].join('|');
-      if (as(e) !== as(f)) Object.assign(e, { place: f.place, room: f.room, rooms: f.rooms, also: [], note: f.note, kind: f.kind, report: f.report, said: undefined });
+      if (as(e) !== as(f)) Object.assign(e, { place: f.place, room: f.room, rooms: f.rooms, also: f.also, items: f.items, note: f.note, kind: f.kind, report: f.report, said: undefined });
       if (f.tap) e.tap = f.tap;                             // a pin slid on the map is only known to the sheet
     }
   }
@@ -928,6 +965,7 @@ const SAYS = {
   'Brought back': () => 'Brought back',
   Room: (a, b) => a ? `Room renamed from ${a} to ${b}` : `Room added: ${b}`,
   Status: (a, b) => `Marked ${b.toLowerCase()}`,
+  Ticked: (a, b) => b ? `${b}: done` : `${a}: open again`,
   Note: (a, b) => {                                        // only the new words; the old ones stay in the sheet
     const [k, t] = split(a), [kind, text] = split(b);
     return t === text && k !== kind ? `Kind changed to ${kind || 'something else'}` : text ? `Text changed to "${text}"` : 'Text removed';
@@ -1038,8 +1076,8 @@ function grouped(list, by, row) {
 }
 /** A job of the Task Tracker in the shape of a report. */
 function asReport(j) {
-  const place = Places.placeOf(j), entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], added = new Date(/^\d{4}-\d\d-\d\d$/.test(j.added) ? j.added + 'T12:00' : j.added), date = isNaN(added) ? '' : day(added);
-  return { id: 'job ' + j.key, job: j, entry, place: place?.id || j.area, room: j.sub !== 'General' && j.sub !== place?.sub ? j.sub : '', status: j.status, rank: j.rank, kind: 'Problem', note: j.what, report: 'blank', ended: j.ended, photos: [], state: 'saved',
+  const entry = (j.notes.match(/Farm Log ([0-9a-f]{8})\b/) || [])[1], place = Places.placeOf(j, entry), added = new Date(/^\d{4}-\d\d-\d\d$/.test(j.added) ? j.added + 'T12:00' : j.added), date = isNaN(added) ? '' : day(added);
+  return { id: 'job ' + j.key, job: j, entry, place: place?.id || j.area, room: j.sub !== 'General' && j.sub !== place?.sub ? j.sub : '', status: j.status, rank: j.rank, kind: 'Problem', note: Places.bare(j.what, entry), report: 'blank', ended: j.ended, photos: [], state: 'saved',
     date, last: [date, ...Places.history(entry).map(x => x[0])].sort().at(-1), at: j.ended || date ? new Date((j.ended ? j.ended[0] : date) + 'T12:00').getTime() : 0 };
 }
 function showMine(entries, gone, updates) {
@@ -1050,7 +1088,7 @@ function showMine(entries, gone, updates) {
   $('sorts').hidden = all.length < 2 && !others.length;
   [...$('onlyBy').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(ONLY)[i] === only); });
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;   // never under somebody who is typing
-  const now = JSON.stringify([shown.map(e => [e, e.status && Places.jobFor(e.id)?.title, e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
+  const now = JSON.stringify([shown.map(e => [e, e.status && Places.jobFor(e.id)?.title, Places.linksOf(e.id), e.photos.map(p => p.url || 0), Places.history(e.id)]), updates, sorting, which, older, ended.length, bin.map(b => b.id), kinds, opened, doing?.id, can, day(new Date())]);
   if (now === drawnMine && box.childElementCount) return;
   drawnMine = now;
   box.replaceChildren(...grouped(shown, which === 'done' && (sorting === 'date' || sorting === 'last') ? 'end' : sorting, e => e.job ? jobRow(e) : mineRow(e, updates.filter(u => u.id === e.id), which === 'done')), ...(shown.length ? [] : [el('p', { textContent: which === 'open' ? 'Nothing open.' : which === 'done' ? ended.length ? `Nothing finished in the last ${RECENT} days.` : 'Nothing finished yet.' : kinds === 'both' ? 'No reports yet.' : kinds === 'problem' ? 'No problems.' : 'No records.' })]),
@@ -1061,15 +1099,16 @@ function showMine(entries, gone, updates) {
 function jobRow(e, here) {
   const j = e.job, title = titleOf(j), entry = e.entry, by = here ? here.by : sorting, done = e.status === 'Done', where = `${placeName(e.place)}${e.room ? ', ' + e.room : ''}`, fact = (name, text) => text ? [el('dt', { textContent: name }), el('dd', { textContent: text })] : [];
   const notes = j.notes.replace(/(Reported( with a photo| on the farm page)?\.? ?)?\(?Farm Log [0-9a-f]{8}\)?\.?/, '').trim(), [on, who] = e.ended || [], dated = by === 'date' || by === 'last';
-  const small = here ? [!here.room && by !== 'room' && e.room !== 'Exterior' && e.room, !done && by !== 'rank' && e.rank, !(here.only === 'done') && e.status !== 'Not started' && e.status, !done && j.due && 'due ' + j.due, done && !(dated && here.only === 'done') && on && whenOf(on), done && who]
+  const one = Places.linksOf(entry).filter(l => l.kind === 'Item'), items = one.length === 1 ? one[0].name : '';   // several have their own lines, with a tick
+  const small = here ? [!done && Places.doneAt(entry, here.place) && 'done here', !here.room && by !== 'room' && e.room !== 'Exterior' && e.room, !done && by !== 'rank' && e.rank, !(here.only === 'done') && e.status !== 'Not started' && e.status, !done && j.due && 'due ' + j.due, done && !(dated && here.only === 'done') && on && whenOf(on), done && who]
     : [by === 'place' ? e.room : where, !dated && on && whenOf(on), who];
   const d = el('details', { className: 'mine', open: here ? here.open(e.id) : opened.includes(e.id) }, lineOf(e, title, small.filter(Boolean).join(', ')));
   const reported = entry && Places.log().some(l => l.id === entry), past = entry && (here ? reported : Places.history(entry).length) ? e.past ||= { ...e, id: entry, logged: true, on: Places.history(entry)[0]?.[0] || e.date } : null;
   const look = () => {
     if (d.childElementCount > 1) return;
-    d.append(el('div', {}, el('dl', {}, ...fact('What', (title.thing || j.what.length > 60) && j.what), ...fact('Where', where), ...(here ? [...fact('How urgent', e.rank), ...fact('Status', e.status), ...fact('Due', j.due)] : []), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
-      ...(entry ? Places.photosOf(entry) : []), ...(past ? [historyOf(past), ...(here ? updateOf(past) : [])] : []),
-      el('div', { className: 'acts' }, el('button', { type: 'button', textContent: done ? 'Open again' : 'Mark done', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no && !here) say(no); } }),
+    d.append(el('div', {}, el('dl', {}, ...fact('What', (title.thing || e.note.length > 60) && e.note), ...fact('Item', items), ...fact('Where', where), ...(here ? [...fact('How urgent', e.rank), ...fact('Status', e.status), ...fact('Due', j.due)] : []), ...fact('Finished', [on && dayName(on), who].filter(Boolean).join(', ')), ...fact('Note', notes)),
+      ...Places.ticks(entry), ...(entry ? Places.photosOf(entry) : []), ...(past ? [historyOf(past), ...(here ? updateOf(past) : [])] : []),
+      el('div', { className: 'acts' }, el('button', { type: 'button', textContent: done ? 'Open again' : Places.ticksOf(entry).length ? 'Mark all done' : 'Mark done', onclick: async () => { drawnMine = ''; const no = await Places.mark(j); if (no && !here) say(no); } }),
         ...(here && ownReport(entry) ? [el('button', { type: 'button', textContent: 'Edit', onclick: ev => editPin({ entry, lat: null }, ev.target) })] : [])),
       ...(here && j.trouble ? [el('p', { role: 'status', textContent: j.trouble })] : [])));
   };
@@ -1091,8 +1130,8 @@ function mineRow(e, updates, done) {
     el('div', {},
       ...(e.state === 'stuck' ? [el('p', { textContent: `${e.edits?.length ? 'Change not' : 'Not'} saved: ${e.why}` })] : []),
       ...updates.filter(u => u.why).map(u => el('p', { textContent: `Change not saved: ${u.why}${u.note ? ` You wrote: ${u.note}` : ''}` })),
-      el('dl', {}, ...fact('What', e.kind === 'Extinguisher' ? `Fire extinguisher ${e.thing || ''}` : REPORTS[e.report]?.plain ? e.kind : REPORTS[e.report]?.name || e.kind), ...fact('Where', where), ...fact('How urgent', e.status && e.rank), ...fact('Status', e.status), ...fact('Note', wordsOf(e))),
-      photos,
+      el('dl', {}, ...fact('What', e.kind === 'Extinguisher' ? `Fire extinguisher ${e.thing || ''}` : REPORTS[e.report]?.plain ? e.kind : REPORTS[e.report]?.name || e.kind), ...fact('Item', Places.ticksOf(e.id).length && e.status ? '' : e.items?.map(Places.itemName).join(', ')), ...fact('Where', where), ...fact('How urgent', e.status && e.rank), ...fact('Status', e.status), ...fact('Note', wordsOf(e))),
+      ...(e.status ? Places.ticks(e.id) : []), photos,
       historyOf(e), ...updateOf(e),
       el('div', { className: 'acts' },
         ...(e.state === 'stuck' ? [el('button', { type: 'button', textContent: 'Try again', onclick: async () => { await Store.change(e.id, x => ({ ...x, state: 'waiting' })); send(); } })] : []),
@@ -1148,8 +1187,8 @@ async function show(now) {
     $('status').textContent = note;
     showSnap();
   } else if (draft) {
-    showShots(); showPlaces(); showKinds();
-    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = !!draft.choose; $('roomBox').open = $('rankBox').open = false; roomBelow(0); }
+    showShots(); showPlaces(); showKinds(); showItems();
+    if (shown !== draft.id) { shown = draft.id; $('whereFold').open = !draft.place && draft.photos.length > 0; $('kindBox').open = !!draft.choose; $('roomBox').open = $('rankBox').open = $('itemBox').open = false; roomBelow(0); }
     if ($('note').value !== draft.note) $('note').value = draft.note;
     $('status').textContent = note;
   } else {
@@ -1345,7 +1384,7 @@ addEventListener('DOMContentLoaded', async () => {    // once map.js and places.
   can = await Store.get('can') || [];
   draft = await Store.get('draft') || null;
   if (draft) {                                             // maybe begun on a version before this one
-    draft.rooms ||= draft.room ? [draft.room] : [];
+    draft.items ||= []; draft.rooms ||= draft.room ? [draft.room] : [];
     draft = { ...fresh(), report: draft.guided ? 'extinguisher' : { Outlet: 'outlet', Photo: 'note' }[draft.kind] || 'blank', auto: [], ...draft, step: draft.step ?? null };
     draft = known(draft);
   }

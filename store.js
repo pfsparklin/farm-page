@@ -90,7 +90,7 @@ const fromBase64 = text => {
   return new Blob([b], { type: 'image/jpeg' });
 };
 
-const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed, at: e.at });
+const body = e => ({ id: e.id, place: e.place, room: e.room || '', kind: e.kind, rank: e.rank, note: e.note, date: e.date, lat: e.lat, lng: e.lng, tapped: !!e.tap, fixed: !!e.fixed, at: e.at, items: e.items, also: e.also });
 
 const Sender = {
   // Sends everything that is waiting, oldest first. Returns how many entries still wait.

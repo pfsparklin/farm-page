@@ -28,7 +28,8 @@ const Places = (() => {
   /** The place that stands for its whole area, such as a building. It shows the jobs of all its rooms. */
   const whole = p => places.find(q => q.area === p.area && q.sub === 'General' && !['Water', 'Utility'].includes(q.type)) === p;
   const inside = (p, room) => x => x.area === p.area && (room ? x.sub === room : whole(p) || (p.sub !== 'General' && x.sub === p.sub));
-  const jobsAt = (p, room) => work.jobs.filter(inside(p, room));
+  /** A job is also at the other places and rooms its report names. */
+  const jobsAt = (p, room) => { const here = inside(p, room); return work.jobs.filter(j => here(j) || (room ? j.area === p.area && (j.what.match(/Also: ([^:]*)$/) || ['', ''])[1].split(', ').includes(room) : linksOf(entryOf(j)).some(l => l.kind === 'Place' && l.id === p.id))); };
   const isOpen = j => j.status !== 'Done';
 
   function list() {
@@ -44,6 +45,54 @@ const Places = (() => {
 
   /** Goes to a place on the map. One that is no spot, such as all paddocks, opens its page. */
   const visit = p => p.type === 'Area' || p.lat === null || !can.includes('map') ? go({ name: 'place', place: p.id }) : toMap(async () => { if (!await FarmMap.visit(p.id)) go({ name: 'place', place: p.id }); });
+
+  // ---------- one report about several things ----------
+  const NONE = [], itemOf = id => (work.items || []).find(i => i.id === id);
+  const itemName = id => itemOf(id) ? Items.short(itemOf(id)) : Object.values(work.links || {}).flat().find(l => l[0] === 'Item' && l[1] === id)?.[2] || 'Item';
+  /** What a report is about besides its first place. When it is about several places, that one is there too. */
+  const linksOf = entry => { const all = entry && work.links?.[entry]; return all ? all.map(([kind, id, name, done, by]) => ({ kind, id, key: kind + ' ' + id, name: kind === 'Item' ? itemOf(id) ? itemName(id) : name : places.find(p => p.id === id)?.name || name, done, by })) : NONE; };
+  /** The ones to tick: only when there are several. A job closed or opened again in the Task Tracker itself counts for all of them. */
+  function ticksOf(entry) {
+    const all = linksOf(entry), job = all.length > 1 && jobFor(entry);
+    if (!job) return NONE;
+    if (!isOpen(job)) return all.map(l => ({ ...l, done: l.done || job.ended?.[0] || 'x' }));
+    return all.every(l => l.done) ? all.map(l => ({ ...l, done: '', by: '' })) : all;
+  }
+  const doneAt = (entry, id) => ticksOf(entry).some(l => l.kind === 'Place' && l.id === id && l.done);
+  /** The places of a report where it is not done yet. */
+  const placesLeft = entry => ticksOf(entry).filter(l => l.kind === 'Place' && !l.done).map(l => l.id);
+  const wordsIn = (text, entry) => { const all = linksOf(entry); return all.length ? bareOf(text, all.some(l => l.kind === 'Item'), all.filter(l => l.kind === 'Place').map(l => l.name)) : String(text || '').trim(); };
+  const setTicks = (entry, change) => { const all = work.links?.[entry]; if (all) work.links[entry] = all.map(l => { const now = !!change(l[0] + ' ' + l[1], l[3]); return now === !!l[3] ? l : [l[0], l[1], l[2], now ? day(new Date()) : '', '']; }); };
+  /** Ticks one of them at once and tells the server meanwhile. The last one closes the job: that is "Mark all done". */
+  async function tick(entry, key, done) {
+    const job = jobFor(entry), now = ticksOf(entry);
+    if (!job || !now.length) return '';
+    if (done && now.every(l => l.done || l.key === key)) return mark(job);
+    const old = work.links[entry], was = job.status, ended = job.ended, find = () => jobFor(entry) || job;
+    marking++;
+    setTicks(entry, k => k === key ? done : !!now.find(l => l.key === k)?.done);
+    Object.assign(job, { trouble: '', status: isOpen(job) ? done && was === 'Not started' ? 'In progress' : was : 'In progress', ended: null });
+    drawn = '';
+    await show();
+    let no = '';
+    try { const out = await Server.call('tick', { id: entry, thing: key, done }); work.links[entry] = out.links; find().status = out.status; }
+    catch (err) { no = err.stop ? err.message : 'Not saved. This needs signal.'; work.links[entry] = old; Object.assign(find(), { status: was, ended, trouble: no }); }
+    marking--;
+    got = 0;
+    drawn = '';
+    await Store.set('work', { ...work, jobs: work.jobs.map(({ trouble, ...x }) => x) });
+    await show();
+    return no;
+  }
+  /** Their lines: a tap says it is done there, another tap takes that back. "after" is for the card on the map, which draws itself again. */
+  function ticks(entry, tap = (key, done) => tick(entry, key, done)) {
+    const all = ticksOf(entry);
+    return all.length ? [el('div', { className: 'ticks', role: 'group', ariaLabel: 'Done for' }, ...all.map(l => el('button', { type: 'button', ariaPressed: String(!!l.done), onclick: () => tap(l.key, !l.done) }, el('i', { ariaHidden: 'true' }), el('span', {}, l.name, ...(/^\d/.test(l.done) ? [el('small', { textContent: ['Done ' + whenOf(l.done).replace('Today', 'today'), l.by].filter(Boolean).join(', ') })] : [])))))] : [];
+  }
+  /** The open problems of an item, and everything else that was written about it, newest first. */
+  const troubles = id => id && work.links ? work.jobs.filter(j => { if (!isOpen(j) || /^Idea/.test(j.status)) return false; const e = entryOf(j), all = linksOf(e), l = all.find(l => l.key === 'Item ' + id); return l && (all.length < 2 || !ticksOf(e).find(x => x.key === l.key).done); }) : NONE;
+  const storyOf = id => { const now = troubles(id).map(entryOf); return id && work.links ? work.log.filter(l => !now.includes(l.id) && linksOf(l.id).some(x => x.key === 'Item ' + id)).slice(-30).reverse() : NONE; };
+  const logLine = l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id));
 
   const fold = (key, title, ...kids) => { const d = el('details', {}, el('summary', { textContent: title }), el('div', {}, ...kids)); d.dataset.key = key; return d; };
   const line = t => t ? [el('p', { textContent: t })] : [];
@@ -88,7 +137,7 @@ const Places = (() => {
   async function apply({ id, status, note, at }) {
     const j = jobFor(id), h = (work.history ||= {})[id] ||= [], when = local(at);
     if (note) h.push([when, '', 'Update', '', note]);
-    if (status && j) { h.push([when, '', 'Status', j.status, status]); j.status = status; j.ended = status === 'Done' ? j.ended || [when.slice(0, 10), ''] : null; }
+    if (status && j) { h.push([when, '', 'Status', j.status, status]); if (status === 'Done' || j.status === 'Done') setTicks(id, () => status === 'Done'); j.status = status; j.ended = status === 'Done' ? j.ended || [when.slice(0, 10), ''] : null; }
     drawn = '';
     await Store.set('work', work);
   }
@@ -112,13 +161,14 @@ const Places = (() => {
   const openJob = (j, place, room) => { aim = j.key; go({ name: 'place', place, ...(roomsOf(place).includes(room) && { room }) }); };
   let marking = 0;
   /** Shows it done at once and tells the server meanwhile. Without an answer it goes back, and says so. */
-  async function mark(j) {
-    const was = j.status, ended = j.ended, done = isOpen(j), find = () => work.jobs.find(x => x.key === j.key) || j;
+  async function mark(j, only) {
+    const entry = entryOf(j), old = work.links?.[entry], was = j.status, ended = j.ended, done = isOpen(j), find = () => work.jobs.find(x => x.key === j.key) || j;
     const put = (status, trouble = '') => { Object.assign(find(), { status, trouble, ended: status === 'Done' ? ended || [day(new Date()), ''] : null }); drawn = ''; return show(); };
     marking++;
+    setTicks(entry, (k, now) => done || !(!only || only.includes(k)) && now);
     put(done ? 'Done' : 'In progress');
-    try { await put((await Server.call('done', { job: j.key, done })).status); }
-    catch (err) { await put(was, err.stop ? err.message : 'Not saved. This needs signal.'); }
+    try { await put((await Server.call('done', { job: j.key, done, ...(only && { things: only }) })).status); }
+    catch (err) { if (old) work.links[entry] = old; await put(was, err.stop ? err.message : 'Not saved. This needs signal.'); }
     marking--;
     got = 0;                                               // its history has a new line
     await Store.set('work', { ...work, jobs: work.jobs.map(({ trouble, ...x }) => x) });
@@ -147,7 +197,7 @@ const Places = (() => {
   function jobList(jobs, room) {
     if (!jobs.length) return line('Nothing open here.');
     const by = sorts(room), old = day(new Date(Date.now() - RECENT * 864e5)), some = jobs.filter(j => how.only === 'all' || isOpen(j) === (how.only === 'open'));
-    const list = some.filter(j => how.only !== 'done' || how.older || j.ended && j.ended[0] >= old).map(asReport), here = { by, room, only: how.only, open: id => how.up.includes(id), keep: (id, on) => { how.up = flip(how.up, id, on); } };
+    const list = some.filter(j => how.only !== 'done' || how.older || j.ended && j.ended[0] >= old).map(asReport), here = { by, place: seen[0].place, room, only: how.only, open: id => how.up.includes(id), keep: (id, on) => { how.up = flip(how.up, id, on); } };
     const rows = grouped(list, how.only === 'done' && (by === 'date' || by === 'last') ? 'end' : by, e => jobRow(e, here)), cut = how.only === 'open' && !how.whole && list.length > SHOWN + 2;
     if (cut) { let n = 0; rows.splice(rows.findIndex(r => r.tagName === 'DETAILS' && ++n > SHOWN)); if (rows.at(-1).tagName === 'H2') rows.pop(); }
     return [el('div', { className: 'jobs' }, bar, ...rows,
@@ -296,7 +346,7 @@ const Places = (() => {
 
         const names = room ? [] : roomsOf(id), floors = room ? [] : [...new Set(work.rooms.filter(r => r.place === id && r.box && r.floor !== 'Outside').map(r => r.floor))];
     const also = l => (l.note.match(/Also: (.+)$/) || ['', ''])[1].split(', ');   // an entry can name more rooms or places
-    const log = work.log.filter(l => room ? l.place === id && ((l.kind === 'Photo' ? l.note.replace(LEAD, '') : l.note).startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name)).slice(-30).reverse();
+    const log = work.log.filter(l => room ? l.place === id && ((l.kind === 'Photo' ? l.note.replace(LEAD, '') : l.note).startsWith(room + ': ') || also(l).includes(room)) : l.place === id || also(l).includes(p.name) || linksOf(l.id).some(x => x.kind === 'Place' && x.id === id)).slice(-30).reverse();
     const units = work.things.filter(t => t.type === 'Extinguisher' && t.area === p.area && (room ? t.sub === room : whole(p)));
     const owned = (work.items || []).filter(inside(p, room));
     const drawings = floors.map(f => [plan(id, f), f]).filter(([d]) => d.length).map(([[d], f]) => [d, f]), others = drawings.slice(1);
@@ -313,7 +363,7 @@ const Places = (() => {
       ...(owned.length || Items.news().length ? [fold('items', 'Inventory', ...Items.news(), ...Items.rows(owned, room), ...Items.adder({ place: id, rooms: room ? [room] : [] }))] : []),
       ...['First aid kit', 'Defibrillator'].flatMap(k => work.things.filter(t => t.type === k && t.place === id && (!room || t.sub === room)).map(t => fold(t.entry, [kindName(k), t.sub !== 'General' && !room && t.sub].filter(Boolean).join(', '), ...line(t.spot), ...photosButton(t.entry)))),
       ...panelsAt(id, room).map(t => fold('panel' + t.entry, 'Breakers' + (t.spot ? ': ' + t.spot : panelsAt(id, room).length > 1 && t.sub ? ': ' + t.sub : ''), ...line(room ? '' : t.sub), ...(breakers(t.entry).length ? breakers(t.entry) : line('The list is not filled in yet.')), ...photosButton(t.entry))),
-      ...(log.length ? [fold('log', 'Log', ...log.map(l => fold(l.id, `${l.date}, ${l.by ? l.by + ', ' : ''}${l.kind}${l.note ? ': ' + (l.note.length > 90 ? l.note.slice(0, 88) + '…' : l.note) : ''}`, ...line(l.note.length > 90 ? l.note : ''), ...photosButton(l.id))))] : []),
+      ...(log.length ? [fold('log', 'Log', ...log.map(logLine))] : []),
       ...goneAt(p, room),
       ...papersOf(room ? '' : id),
       ...(room ? renameRoom(p, room) : []));
@@ -322,9 +372,11 @@ const Places = (() => {
   }
 
   /** The place a job of the Task Tracker belongs to. */
-  const placeOf = j => places.find(p => p.area === j.area && p.sub === j.sub) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
+  const aside = p => p.sub === 'Exterior' && ['Water', 'Utility'].includes(p.type);   // a well or a tank beside a building: not everything outside there is about that
+  const written = (j, entry) => { const l = entry && work.log.find(l => l.id === entry), p = l && place(l.place); return p && p.area === j.area && (p.sub === j.sub || p.sub === 'General') ? p : null; };
+  const placeOf = (j, entry) => written(j, entry) || places.find(p => p.area === j.area && p.sub === j.sub && !aside(p)) || places.find(p => p.area === j.area && p.sub === 'General') || places.find(p => p.area === j.area);
   const finished = entry => work.jobs.some(j => j.status === 'Done' && j.notes.includes('Farm Log ' + entry));
   /** The map has newer things: the page they are looking at gets them too. */
   const again_ = () => { if (view.name === 'place' && seen) page(...seen); };
-  return { load, refresh, list, page, again: again_, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, pressing, entryOf, openJob, mark, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
+  return { load, refresh, list, page, again: again_, roomsOf, finished, finishedJobs: () => work.jobs.filter(j => j.status === 'Done'), placeOf, jobOf, jobFor, pressing, entryOf, openJob, mark, tick, ticks, ticksOf, linksOf, doneAt, placesLeft, bare: wordsIn, itemName, troubles, storyOf, logLine, apply, applyItem, zones, history, breakers, photosOf, log: () => work.log, since: () => work.since || 0, pics, secret,  thingOf: entry => [...work.things, ...work.gone || []].find(t => t.entry === entry), rooms: () => work.rooms, items: () => work.items || [] };
 })();

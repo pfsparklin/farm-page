@@ -84,7 +84,7 @@
 .fancy #pin > .make::before { width: 24px; height: 24px; background: currentColor; }
 .fancy #pin .wants .pick { border-radius: 13px; background: var(--bar); box-shadow: var(--shine); font: 500 1rem/1.25 var(--text); color: var(--ink); }
 .fancy #pin .wants .sg { width: 28px; height: 28px; }
-.fancy #pin .wants .bang { background: #e0a92e; color: #1d1b18; }
+.fancy .wants .bang.sg { background: #e0a92e; color: #1d1b18; }
 .fancy #pin .wants .all { color: var(--soft); }
 .fancy #pin > .pick { flex: 1 1 100% !important; flex-direction: row; justify-content: flex-start; min-height: 48px; gap: .7rem; padding: .3rem .8rem; font: 500 1rem/1.25 var(--text); text-align: left; }
 .fancy .pick > .sg { order: -1; width: 28px; height: 28px; }
@@ -133,3 +133,6 @@
   .fancy .full #views #filters .tiles button[aria-pressed=true] { --edge2: color-mix(in srgb, var(--dot) 72%, #fff); }
 }
 .fancy #spotFloor { background: var(--bar); color: var(--ink); border-radius: 12px; }
+.fancy .ticks button, .fancy .mine .wants .pick { border-radius: 13px; background: var(--bar); box-shadow: var(--shine); font: 500 1rem/1.25 var(--text); color: var(--ink); }
+.fancy .ticks [aria-pressed=true] i { background: var(--go1); border-color: var(--go1); }
+.fancy .ticks [aria-pressed=true] i::before { border-color: var(--goInk); }

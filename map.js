@@ -509,7 +509,10 @@ const FarmMap = (() => {
   const wrong = t => t.status && t.status !== 'OK';
 
   /** An open job, or an extinguisher that is missing or needs service. These show by themselves, unless "Needs attention" is switched off. */
-  const needs = t => t.type === 'Problem' ? !Places.finished(t.entry) : t.type === 'Extinguisher' && !!wrong(t);
+  /** A problem at several places that is done at its first one: from there on the marks of the others say it, if they are buildings. */
+  const passedAt = (entry, place) => Places.doneAt(entry, place) && Places.placesLeft(entry).some(id => roofs().some(r => r.place === id));
+  const passed = t => passedAt(t.entry, t.place);
+  const needs = t => t.type === 'Problem' ? !Places.finished(t.entry) && !passed(t) : t.type === 'Extinguisher' && !!wrong(t);
   const missing = t => /missing/i.test(t.status || '');
   const homeOf = t => places.find(p => p.id === t.place) || places.find(p => p.area === t.area && p.lat !== null);
   // Spots as they lie on the screen, so names and bubbles keep clear of each other when the map is turned too.
@@ -763,9 +766,10 @@ const FarmMap = (() => {
     const jobs = Places.pressing().filter(j => !own.has(Places.entryOf(j))).flatMap(job => {   // one with a pin is there already
       const other = job.sub !== 'General' && places.find(p => p.area === job.area && p.sub === job.sub && !['Building', 'Water', 'Utility'].includes(p.type));   // the Outdoor Arena is no part of the building
       const p = other || places.find(p => p.area === job.area && (p.type === 'Building' || p.sub === 'General'));
-      return p ? add(p.id, job.sub, { job }) : [];
+      return p && !passedAt(Places.entryOf(job), p.id) ? add(p.id, job.sub, { job }) : [];
     });
-    wants = [...pins, ...jobs].sort((a, b) => (a.job?.status === 'In progress' ? 0 : 1) - (b.job?.status === 'In progress' ? 0 : 1));
+    const more = Places.pressing().flatMap(job => { const e = Places.entryOf(job), first = Places.log().find(l => l.id === e)?.place; return e ? Places.placesLeft(e).filter(id => id !== first).flatMap(id => add(id, '', { job })) : []; });   // the other places of the same report
+    wants = [...pins, ...jobs, ...more].sort((a, b) => (a.job?.status === 'In progress' ? 0 : 1) - (b.job?.status === 'In progress' ? 0 : 1));
   }
   const wantsAt = (id, room) => attention ? wants.filter(w => w.roof.place === id && (room ? w.room === room : !w.roof.part)) : [];
   let known_ = {};
@@ -1272,12 +1276,15 @@ const FarmMap = (() => {
   const badge = t => { const i = el('i', { className: 'sg' + (t.guess ? ' ring' : '') }); i.style = tint(needs(t) ? NEED : about(t.type).color); i.innerHTML = about(t.type).sign; return i; };
   const line = (a, b) => b ? [el('p', { textContent: a ? `${a}: ${b}` : b })] : [];
   const title = t => el('h2', { textContent: called(t) === t.id ? `${t.type} ${t.id}` : called(t) });
+  /** The one item a problem is about. Several have their own lines, with a tick. */
+  const about1 = t => { const all = Places.linksOf(t.entry).filter(l => l.kind === 'Item'); return all.length === 1 ? line('Item', all[0].name) : []; };
   /** The first lines of a card. In the Fancy look a job has its own words on top, and below how it stands. */
   function head(t) {
     const job = fancy() && t.type === 'Problem' && Places.jobFor(t.entry);
-    if (!job) return [badge(t), title(t), ...line('', whereOf(t)), ...line('', t.spot), ...line('', t.where), ...line('How many', t.many), ...line('', secret(t) && t.guess && (t.how !== 'room' ? 'Not sure: worked out from photos.' : t.sub === 'Exterior' ? 'Somewhere outside. The exact spot is not known.' : 'Only the room is known, not the spot.'))];
+    const spot = Places.bare(t.spot, t.entry);
+    if (!job) return [badge(t), title(t), ...line('', whereOf(t)), ...line('', spot), ...about1(t), ...line('', t.where), ...line('How many', t.many), ...line('', secret(t) && t.guess && (t.how !== 'room' ? 'Not sure: worked out from photos.' : t.sub === 'Exterior' ? 'Somewhere outside. The exact spot is not known.' : 'Only the room is known, not the spot.'))];
     const what = asReport(job), text = what.note, short = titleOf(job).thing || shortOf(what);
-    return [badge(t), el('h2', { textContent: short }), ...line('', whereOf(t)), ...line('', text !== short ? text : ''), ...line('', t.spot && !text.includes(t.spot) ? t.spot : ''), el('p', { className: 'soft', textContent: [job.rank, job.status.toLowerCase()].filter(Boolean).join(', ') })];
+    return [badge(t), el('h2', { textContent: short }), ...line('', whereOf(t)), ...line('', text !== short ? text : ''), ...line('', spot && !text.includes(spot) ? spot : ''), ...about1(t), el('p', { className: 'soft', textContent: [job.rank, job.status.toLowerCase()].filter(Boolean).join(', ') })];
   }
   const closer = () => el('button', { type: 'button', className: 'x', textContent: 'Close', onclick: () => show(null) });
   const whereOf = t => [t.sub !== 'General' && t.sub, t.place ? placeName(t.place) : homeOf(t)?.name || t.area].filter(Boolean).join(', ');
@@ -1415,11 +1422,20 @@ const FarmMap = (() => {
   function finish(t) {
     const job = Places.jobOf(t.entry);
     if (!job) return [];
-    return [el('button', { type: 'button', textContent: 'Mark done', className: 'go ic-check', onclick: async () => {
+    const all = Places.ticksOf(t.entry), left = all.filter(l => !l.done).map(l => l.key), card1 = $('pin').classList.contains('card'), again1 = () => { if (open === t) (card1 ? card : show)(t); };
+    const tap = async (key, done) => {
+      if (done && left.length === 1) return $('pin').querySelector('.go.ic-check').click();   // the last one closes the job
+      const wait = Places.tick(t.entry, key, done);
+      again1();
+      const no = await wait;
+      if (no) { say(no); setTimeout(() => { if ($('mapSays').textContent === no) say(''); }, 8000); }
+      again1();
+    };
+    return [...Places.ticks(t.entry, tap), el('button', { type: 'button', textContent: all.length ? 'Mark all done' : 'Mark done', className: 'go ic-check', onclick: async () => {
       const wait = Places.mark(job);
       show(null);
-      const back = el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: async () => { $('pin').replaceChildren(); const no = await Places.mark({ ...job, status: 'Done' }); say(no || ''); draw(); } });
-      $('pin').replaceChildren(el('h2', { textContent: 'Done' }), ...line('', t.spot || whereOf(t)), back, ...again(t, 'Record', 'Add a record'), closer());
+      const back = el('button', { type: 'button', textContent: 'Undo', className: 'ic-undo', onclick: async () => { $('pin').replaceChildren(); const no = await Places.mark({ ...job, status: 'Done' }, all.length ? left : undefined); say(no || ''); draw(); } });
+      $('pin').replaceChildren(el('h2', { textContent: 'Done' }), ...line('', Places.bare(t.spot, t.entry) || whereOf(t)), back, ...again(t, 'Record', 'Add a record'), closer());
       setTimeout(() => { if (back.isConnected) $('pin').replaceChildren(); }, 15000);
       const no = await wait;
       if (no) { if (back.isConnected) $('pin').replaceChildren(); say(no); setTimeout(() => { if ($('mapSays').textContent === no) say(''); }, 8000); }
