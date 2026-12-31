@@ -2,7 +2,7 @@
 // The lines are kept in the private sheet (tab "Card"). Whatever changes here shows at once and waits on the phone until there is signal.
 const Today = (() => {
   let card = { rows: [], off: [] }, got = 0, asking = null, again = false, made = 0, drawn = '';
-  let open = [], folds = [], gone = null, drag = null, slid = 0, typed = {}, editing = '';   // what is unfolded; the line that just went away; the one under the finger; half-written new lines; the line whose words are being changed
+  let open = [], folds = [], gone = null, drag = null, slid = 0, typed = {}, editing = '', picking = '';   // what is unfolded; the line that just went away; the one under the finger; half-written new lines; the line whose words are being changed; the one that gets a date, or that waits for somebody
 
   // ---------- days ----------
   const DAY = 864e5, noon = d => new Date(d + 'T12:00');
@@ -12,6 +12,7 @@ const Today = (() => {
   const days = () => { const now = day(new Date()), on = works(now) ? now : step(now, 1); return { now, on, next: step(on, 1), last: step(now, -1) }; };
   const long = d => noon(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const near = (d, now) => ({ 0: 'Today', 1: 'Tomorrow', [-1]: 'Yesterday' })[Math.round((noon(d) - noon(now)) / DAY)];
+  const short = d => noon(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const nameOf = (d, now) => near(d, now) || noon(d).toLocaleDateString('en-US', { weekday: 'long' });
 
   // ---------- what the phone knows, and what the server knows ----------
@@ -55,12 +56,17 @@ const Today = (() => {
   const inOrder = (a, b) => a.at - b.at;
   const live = () => card.rows.filter(r => !r.off && !r.note);
   /** Whatever was planned for a day before and isn't done yet is simply there today. */
-  const lists = ({ now, on, last }) => ({
-    today: live().filter(r => r.day <= on && (!r.done || r.done.slice(0, 10) === now)).sort(inOrder),
-    next: live().filter(r => r.day > on && (!r.done || r.done.slice(0, 10) === now)).sort(inOrder),
-    past: live().filter(r => r.done && r.done.slice(0, 10) >= last && r.done.slice(0, 10) < now).sort((a, b) => a.done < b.done ? -1 : 1),
-  });
+  const spot = (r, { on, next }) => r.wait ? 'wait' : r.day <= on ? 'today' : r.day <= next ? 'next' : 'later';
+  const lists = d => {
+    const at = s => live().filter(r => spot(r, d) === s && (!r.done || r.done.slice(0, 10) === d.now)).sort(inOrder);
+    return {
+      today: at('today'), next: at('next'), later: at('later'), wait: at('wait'),
+      past: live().filter(r => r.done && r.done.slice(0, 10) >= d.last && r.done.slice(0, 10) < d.now).sort((a, b) => a.done < b.done ? -1 : 1),
+    };
+  };
   const endOf = (d, list) => Math.max(Math.round(Date.parse(d + 'T00:00:00Z') / DAY) * 100, ...list.map(r => r.at)) + 1;
+  /** A date somebody picks: on a day off it is the next workday. It comes before what gets filled in for that day (1, 2, 3). */
+  const dated = d => { d = works(d) ? d : step(d, 1); const there = live().filter(r => r.day === d && r.at % 100 < 1).map(r => r.at); return { day: d, at: there.length ? Math.max(...there) + .01 : Math.round(Date.parse(d + 'T00:00:00Z') / DAY) * 100 + .1 }; };
   const jobOf = r => r.job && Places.jobs().find(j => j.key === r.job);
   const whereOf = j => { const p = Places.placeOf(j); return [p?.name || j.area, j.sub !== 'General' && j.sub !== p?.sub && j.sub].filter(Boolean).join(', '); };
 
@@ -75,7 +81,7 @@ const Today = (() => {
     grip.innerHTML = GRIP;
     grip.onkeydown = e => { const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (by) { e.preventDefault(); shift(box, by); } };
     tick.dataset.k = 'tick ' + r.id; what.dataset.k = 'what ' + r.id; grip.dataset.k = 'grip ' + r.id;
-    const box = el('div', { className: 'duty' + (r.done ? ' done' : '') }, el('div', { className: 'strip' }, tick, editing === r.id ? wordsOf(r) : what, grip));
+    const box = el('div', { className: 'duty' + (r.done ? ' done' : '') }, el('div', { className: 'strip' }, tick, editing === r.id ? wordsOf(r) : what, ...(to.fixed ? [] : [grip])));
     box.dataset.id = r.id;
     if (up) box.append(more(r, j, whole, to));
     return box;
@@ -95,20 +101,42 @@ const Today = (() => {
   }
   /** What unfolds under a line: what a tick does, where it can go. */
   function more(r, j, whole, to) {
+    const d = days(), pick = r.done ? '' : ['date', 'wait'].find(x => picking === x + ' ' + r.id), turn = x => () => { picking = pick === x ? '' : x + ' ' + r.id; page(true); };
     return el('div', { className: 'more' },
       ...(j ? [el('small', { textContent: whereOf(j) })] : []),
       ...(j && !r.done ? [el('small', { textContent: 'When checked off' }), el('div', { className: 'onlyBy', role: 'group', ariaLabel: 'What a check mark does' },
         button('Closes the job', () => whole || change(r.id, { step: false }), { ariaPressed: String(!!whole) }),
         button('Only a step', () => { if (whole) change(r.id, { step: true }); }, { ariaPressed: String(!whole) }))] : []),
       el('div', { className: 'acts wrap' },
-        ...(r.done ? [] : [button(to.says, () => away(r, { day: to.day, at: endOf(to.day, to.list) }, to.said))]),
+        ...(r.done ? [] : [button(to.says, () => away(r, { day: to.day, at: endOf(to.day, to.list), ...free(r) }, to.said)),
+          button(to.fixed && !r.wait ? 'Change date' : 'Later', turn('date'), { ariaExpanded: String(pick === 'date') }),
+          can.includes('cardWait') && button('Waiting on', turn('wait'), { ariaExpanded: String(pick === 'wait') })].filter(Boolean)),
         ...(j ? [button('Open the job', () => { const p = Places.placeOf(j); if (p) Places.openJob(j, p.id, j.sub); })] : []),
         button('Edit', () => { editing = r.id; page(true); const f = root.querySelector('.strip textarea'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }),
-        button('Remove', () => away(r, { off: stamp() }, 'Removed'), { className: 'quiet' })));
+        button('Remove', () => away(r, { off: stamp() }, 'Removed'), { className: 'quiet' })),
+      ...(pick === 'date' ? [when(r, d)] : pick === 'wait' ? [whom(r)] : []));
+  }
+  const free = r => r.wait ? { wait: '' } : {};
+  /** Who or what a line waits for. It is on no day until somebody takes it back. */
+  function whom(r) {
+    const put = t => { picking = ''; away(r, { wait: t }, 'Waiting on ' + t); };
+    const field = el('input', { maxLength: 60, placeholder: 'Something else', ariaLabel: 'Waiting on', autocomplete: 'off', enterKeyHint: 'done' }), go = () => { const t = field.value.trim(); if (t) put(t); else field.focus(); };
+    field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+    field.dataset.k = 'whom ' + r.id;
+    return el('div', { className: 'when' }, el('div', { className: 'acts' }, ...['Tyler', 'A helper', 'A part'].map(t => button(t, () => put(t.replace(/^A /, 'a '))))),
+      el('div', { className: 'acts' }, field, button('Set', go)));
+  }
+  /** Next week, or any day after today. */
+  function when(r, d) {
+    const week = dated(day(new Date(noon(d.on).getTime() + 7 * DAY))).day, first = day(new Date(noon(d.now).getTime() + DAY));
+    const field = el('input', { type: 'date', min: first, value: !r.wait && r.day > d.next ? r.day : week, ariaLabel: 'Date' }), put = to => { const set = { ...dated(to), ...free(r) }; picking = ''; away(r, set, 'Moved to ' + short(set.day)); };
+    field.dataset.k = 'date ' + r.id;
+    return el('div', { className: 'when' }, button(`Next week (${short(week)})`, () => put(week)),
+      el('div', { className: 'acts' }, field, button('Set date', () => { if (field.value >= first && field.value < '2100') put(field.value); else field.focus(); })));
   }
   /** It leaves this list. Its place says where it went and brings it back, for ten seconds. */
   function away(r, set, said) {
-    const back = 'off' in set ? { off: '' } : { day: r.day, at: r.at };
+    const back = Object.fromEntries(Object.keys(set).map(k => [k, r[k] ?? '']));
     clearTimeout(gone?.timer);
     gone = { r, said, back, timer: setTimeout(() => { gone = null; if (view.name === 'today') page(true); }, 10000) };
     open = flip(open, r.id, false);
@@ -139,7 +167,7 @@ const Today = (() => {
   let held = 0;
   root.addEventListener('pointerdown', e => {
     const bar = e.target.closest('.duty > .strip'), box = bar?.parentElement;
-    if (!box?.dataset.id || drag || e.button) return;
+    if (!box?.dataset.id || drag || e.button || box.closest('.dated')) return;   // what waits for its date lies in the order of the dates
     const grip = !!e.target.closest('.grip');
     if (e.target.closest('.tick')) return;
     const start = { box, id: e.pointerId, y: e.clientY, last: e.clientY };
@@ -192,7 +220,12 @@ const Today = (() => {
   /** Words of their own, or an open job from the Task Tracker that has those words. */
   function adder(key, d, list) {
     const field = el('input', { maxLength: 300, placeholder: 'Add a job', ariaLabel: 'Add a job', autocomplete: 'off', enterKeyHint: 'done', value: typed[key] || '' }), found = el('div', { className: 'found' });
-    const put = (what, more = {}) => { typed[key] = ''; change(hex(4), { day: d, at: endOf(d, list), what, by: 'Peter', ...more }).then(() => root.querySelector(`[data-k="add ${key}"]`)?.focus({ preventScroll: true })); };
+    const put = (what, more = {}) => {
+      const id = hex(4), later = key === 'later';
+      typed[key] = '';
+      if (later) { open = flip(open, id, true); picking = 'date ' + id; document.activeElement.blur(); }   // its date comes next
+      change(id, { ...(later ? dated(d) : { day: d, at: endOf(d, list) }), what, by: 'Peter', ...more }).then(() => later || root.querySelector(`[data-k="add ${key}"]`)?.focus({ preventScroll: true }));
+    };
     const go = () => { const t = field.value.trim(); if (t) put(t); else field.focus(); };
     const look = () => {
       const t = field.value.trim(), on = live().filter(r => !r.done).map(r => r.job);
@@ -221,23 +254,30 @@ const Today = (() => {
   function page(now) {
     if (view.name !== 'today') return;
     refresh();
-    const d = days(), { today, next, past } = lists(d), busy = document.activeElement;
-    const key = JSON.stringify([d, today, next, past, card.rows.filter(r => r.note), open, gone?.r.id, have?.updates?.filter(u => u.action === 'card' && u.why), Places.jobs().length, [...today, ...next].map(r => jobOf(r)?.sub)]);
+    const d = days(), { today, next, later: dates, wait, past } = lists(d), busy = document.activeElement;
+    const key = JSON.stringify([d, today, next, dates, wait, past, card.rows.filter(r => r.note), open, picking, gone?.r.id, have?.updates?.filter(u => u.action === 'card' && u.why), Places.jobs().length, [...today, ...next, ...dates, ...wait].map(r => jobOf(r)?.sub)]);
     if (drag || editing && root.contains(busy) && busy.dataset.k === 'field ' + editing || !now && (key === drawn && root.childElementCount || root.contains(busy) && busy.matches('input, textarea'))) return;   // nothing moves under a finger or while somebody types
     drawn = key;
     const focus = root.contains(busy) && busy.dataset.k, goes = (day, list) => { const to = nameOf(day, d.now).replace('To', 'to'); return { says: `Move to ${to}`, said: `Moved to ${to}`, day, list }; };
     const later = goes(d.next, next), sooner = goes(d.on, today);
+    const left = gone && spot(gone.r, d);
     const rowsOf = (list, to, mine) => {
       const out = list.map(r => row(r, to));
-      if (gone && mine(gone.r)) { const i = list.findIndex(r => r.at > gone.r.at); out.splice(i < 0 ? out.length : i, 0, wentAway()); }
+      if (gone && spot(gone.r, d) === mine) { const i = list.findIndex(r => r.at > gone.r.at); out.splice(i < 0 ? out.length : i, 0, wentAway()); }
       return el('div', { className: 'lines' }, ...out);
     };
+    /** What waits for somebody, then what waits for its date. Who or when stands above the lines. Where one just left, it says so. */
+    const heads = (list, mine, of, title) => [...new Set([...list, ...(left === mine ? [gone.r] : [])].map(of))].sort().flatMap(x => [el('h3', { textContent: title(x) }),
+      ...(left === mine && of(gone.r) === x ? [wentAway()] : []), ...list.filter(r => of(r) === x).map(r => row(r, { ...sooner, fixed: true }))]);
+    const datesOf = () => el('div', { className: 'lines dated' }, ...heads(wait, 'wait', r => r.wait, x => 'Waiting on ' + x),
+      ...heads(dates, 'later', r => r.day, x => long(x) + (noon(x) - noon(d.now) < 300 * DAY ? '' : ', ' + x.slice(0, 4))));
     root.replaceChildren(
       ...refused(),
       el('h2', { textContent: d.on === d.now ? long(d.on) : `Next workday: ${long(d.on)}` }), ...weather(d.on),
-      ...(today.length || gone?.r.day <= d.on ? [] : [line(got || navigator.onLine === false || card.rows.length ? 'Nothing planned.' : 'Getting the card.')]),
-      rowsOf(today, later, r => r.day <= d.on), adder('today', d.on, today),
-      fold('next', nameOf(d.next, d.now), ...weather(d.next), rowsOf(next, sooner, r => r.day > d.on), adder('next', d.next, next)),
+      ...(today.length || left === 'today' ? [] : [line(got || navigator.onLine === false || card.rows.length ? 'Nothing planned.' : 'Getting the card.')]),
+      rowsOf(today, later, 'today'), adder('today', d.on, today),
+      fold('next', nameOf(d.next, d.now), ...weather(d.next), rowsOf(next, sooner, 'next'), adder('next', d.next, next)),
+      fold('later', 'Later', ...(dates.length || wait.length || ['later', 'wait'].includes(left) ? [] : [line('Nothing scheduled.')]), datesOf(), adder('later', day(new Date(noon(d.on).getTime() + 7 * DAY)), dates)),
       fold('past', nameOf(d.last, d.now), ...(past.length ? [el('ul', { className: 'did' }, ...past.map(r => el('li', { textContent: r.what })))] : [line('Nothing was checked off.')])),
       el('p', { className: 'secret', textContent: 'Only you can see this page.' }));
     if (focus) root.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
@@ -248,7 +288,7 @@ const Today = (() => {
   /** Next time it opens with today on top and the rest folded. */
   function leave() {
     if (!drawn) return;
-    open = []; folds = []; drawn = editing = '';
+    open = []; folds = []; drawn = editing = picking = '';
     clearTimeout(gone?.timer); gone = null;
     root.replaceChildren();
   }
